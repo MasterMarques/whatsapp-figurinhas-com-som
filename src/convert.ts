@@ -53,6 +53,11 @@ export type StickerOptions = {
   onStep?: (step: string, ms: number) => void;
   /** Chamado assim que o áudio fica pronto (e não está mudo), antes da imagem: dá para começar a enviá-lo. */
   onAudio?: (audio: Buffer) => void;
+  /**
+   * A origem é uma foto parada (foto + áudio separado, src/separate-audio.ts). O WebP junta quadros idênticos
+   * num só e sairia sem animação, então 2 pixels num canto alternam de cor a cada quadro (não dá para ver).
+   */
+  still?: boolean;
 };
 
 export type StickerResult = {
@@ -129,9 +134,11 @@ function framingFilter(fit: FitMode, fps?: number): string {
 }
 
 /** Filtro de um degrau, aplicado sobre o intermediário já enquadrado (largura w × altura h). */
-function stepFilter(fit: FitMode, [fps, , detail]: readonly [number, number, number], w: number, h: number, prefix = ''): string {
+function stepFilter(fit: FitMode, [fps, , detail]: readonly [number, number, number], w: number, h: number, prefix = '', still = false): string {
   const S = STICKER_SIZE;
   const steps = [prefix, `fps=${fps}`];
+  if (still) steps.push(`drawbox=x=0:y=0:w=2:h=2:t=fill:color=black:enable='eq(mod(n,2),0)'`,
+    `drawbox=x=0:y=0:w=2:h=2:t=fill:color=white:enable='eq(mod(n,2),1)'`);
   if (detail < S) {
     const dw = Math.max(2, Math.round(w * detail / S / 2) * 2), dh = Math.max(2, Math.round(h * detail / S / 2) * 2);
     steps.push(`scale=${dw}:${dh}:flags=area`, `scale=${w}:${h}:flags=bicubic`);
@@ -260,7 +267,7 @@ export async function createAnimatedSticker(input: Buffer, options: StickerOptio
       // Entre aspas simples as vírgulas fazem parte da expressão, não separam filtros.
       const select = `select='between(t,0,${win})+between(t,${mid.toFixed(2)},${(mid + win).toFixed(2)})+between(t,${end.toFixed(2)},${seconds.toFixed(2)})',setpts=N/${baseFps}/TB`;
       const fitsEstimate = async (i: number) => {
-        const size = await encodeWebp(base, join(dir, `amostra-${i}.webp`), stepFilter(fit, LADDER[i]!, w, h, select), LADDER[i]![1], 60_000);
+        const size = await encodeWebp(base, join(dir, `amostra-${i}.webp`), stepFilter(fit, LADDER[i]!, w, h, select, options.still), LADDER[i]![1], 60_000);
         return size * seconds / (3 * win) <= limit * 0.85;
       };
       // Duas rodadas de duas amostras em paralelo (7 degraus):
@@ -280,7 +287,7 @@ export async function createAnimatedSticker(input: Buffer, options: StickerOptio
     let sticker: Buffer | undefined;
     for (let i = first; i < LADDER.length && !sticker; i++) {
       const output = join(dir, `final-${i}.webp`), step = LADDER[i]!;
-      const size = await timed(`codificar (degrau ${i + 1})`, () => encodeWebp(base, output, stepFilter(fit, step, w, h), step[1]));
+      const size = await timed(`codificar (degrau ${i + 1})`, () => encodeWebp(base, output, stepFilter(fit, step, w, h, '', options.still), step[1]));
       if (size <= limit) sticker = withMetadata(await readFile(output), options.meta);
     }
     if (!sticker) throw sound

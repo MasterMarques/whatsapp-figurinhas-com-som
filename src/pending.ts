@@ -10,6 +10,7 @@ import { BufferJSON, type WAMessage } from '@whiskeysockets/baileys';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Command } from './commands.js';
+import type { SoundParts } from './separate-audio.js';
 
 export type PendingJob = {
   id: string;
@@ -20,6 +21,8 @@ export type PendingJob = {
   sentAt: number;
   /** Quantas vezes o pedido já começou (sobe a cada reinício do bot com ele pendente). */
   attempts: number;
+  /** !som com a imagem e o áudio em mensagens separadas (src/separate-audio.ts). */
+  parts?: SoundParts;
 };
 
 /** Só o necessário da mensagem: chave, conteúdo, horário e nome. */

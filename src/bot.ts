@@ -28,6 +28,7 @@ import { PendingStore, slimMessage, type PendingJob } from './pending.js';
 import { FairQueue, TimeoutError, withTimeout, type AddResult, type RefusalReason } from './queue.js';
 import { markConnected, setQr, startQrPage } from './qr-page.js';
 import { installSoundStickerDecoder, sendSoundSticker, SoundMemory, stickerAudio, uploadStickerAudio } from './sound-sticker.js';
+import { combineWithAudio, WaitingParts } from './separate-audio.js';
 import { parseBackground, stickerToImage, stickerToVideo } from './sticker-export.js';
 import { addStickerMetadata, inspectWebp, readStickerMetadata } from './webp.js';
 import { attachPrompt, detachPrompt, header, lines, log, paint, status } from './terminal.js';
@@ -498,19 +499,22 @@ function requestProblem(command: MediaCommand, text: string, message: WAMessage)
 
 /** Faz uma figurinha (!som ou !fig). Erros viram uma resposta curta com código e referência. */
 async function handle(job: PendingJob): Promise<void> {
-  const { command, text, message } = job;
+  const { command, text, message, parts } = job;
   if (command !== 'som' && command !== 'figurinha' && command !== 'video' && command !== 'foto' && command !== 'roubar') return;
-  const problem = requestProblem(command, text, message);
+  // Foto/GIF/vídeo + áudio separado: as partes vêm em `parts` (a mensagem do pedido pode ser só o áudio).
+  const problem = parts ? undefined : requestProblem(command, text, message);
   if (problem) { await reply(message, problem); return; }
   if (command === 'video' || command === 'foto') { await handleExport(job, command); return; }
   if (command === 'roubar') { await handleSteal(job); return; }
-  const media = findMedia(message);
-  const link = media ? undefined : findMessageLink(message);
+  const visualMessage = parts?.visual ?? message;
+  const media = findMedia(visualMessage);
+  const link = media ? undefined : findMessageLink(visualMessage);
   const actor = await who(message);
   const name = commandName(command);
 
   // Trecho: "!som 0:42" / "!som 0:42-0:47"; sem isso, o tempo do link do YouTube (?t=42), se houver.
-  const parsedClip = parseClip(text) as Exclude<ReturnType<typeof parseClip>, { error: string }>;
+  // Com áudio separado, quem manda no tempo é o áudio.
+  const parsedClip = parts ? undefined : parseClip(text) as Exclude<ReturnType<typeof parseClip>, { error: string }>;
   const linkStart = link?.platform === 'youtube' ? youtubeStart(link.url) : undefined;
   const clip = parsedClip ?? (linkStart ? { start: linkStart } : undefined);
   // Vídeo enviado com !som: inteiro, até 30 s. Link sem fim de trecho: 10 s. !fig: até 10 s. (Veja clipLength.)
@@ -522,7 +526,7 @@ async function handle(job: PendingJob): Promise<void> {
   const steps: string[] = [];
   const context: ErrorContext = {
     comando: `!${command}`,
-    origem: media ? (media.gif ? 'gif' : media.kind === 'image' ? 'foto' : 'vídeo') : `link ${link!.platform}`,
+    origem: (media ? (media.gif ? 'gif' : media.kind === 'image' ? 'foto' : 'vídeo') : `link ${link!.platform}`) + (parts ? ' + áudio' : ''),
     tamanhoKB: media ? Math.round(media.fileLength / 1024) || undefined : undefined,
     conversa: isGroup(message.key.remoteJid) ? 'grupo' : 'privado',
     trecho: clip ? `${clip.start}s${clip.seconds ? `+${clip.seconds}s` : ''}` : undefined,
@@ -548,7 +552,20 @@ async function handle(job: PendingJob): Promise<void> {
     steps.push(`${media ? 'baixar' : `link ${PLATFORM_NAME[link!.platform]}`} ${Math.round(performance.now() - t0)}ms`);
     const notices: string[] = late ? [LATE_TEXT] : [];
 
-    if (media?.kind === 'image') {
+    // Áudio separado: junta a imagem (parada ou repetindo) com o áudio num vídeo, com a duração do áudio.
+    const still = !!parts && media?.kind === 'image';
+    let partsSeconds: number | undefined;
+    if (parts) {
+      const t2 = performance.now();
+      const joined = await combineWithAudio(input, media?.kind ?? 'video', await download(parts.audio));
+      input = joined.video;
+      partsSeconds = joined.seconds;
+      startOffset = clip?.start ?? 0;
+      if (joined.trimmed) notices.push(`O áudio passava de ${MAX_SOUND_SECONDS} segundos, então usei só o começo.`);
+      steps.push(`juntar áudio ${Math.round(performance.now() - t2)}ms`);
+    }
+
+    if (media?.kind === 'image' && !parts) {
       const result = await createStaticSticker(input, fit, STICKER_META);
       if (expired) return;
       await sendPlainSticker(message, result);
@@ -563,8 +580,8 @@ async function handle(job: PendingJob): Promise<void> {
     // O áudio fica pronto bem antes da imagem: já começa a subir enquanto o vídeo é convertido.
     let uploadedAudio: UploadedAudio | undefined;
     let result = await createAnimatedSticker(input, {
-      fit, meta: STICKER_META, withAudio: command === 'som',
-      startSeconds: (clip?.start ?? 0) - startOffset, maxSeconds: clipSeconds,
+      fit, meta: STICKER_META, withAudio: command === 'som', still,
+      startSeconds: (clip?.start ?? 0) - startOffset, maxSeconds: partsSeconds ?? clipSeconds,
       onStep: DEBUG ? (step, ms) => steps.push(`${step} ${Math.round(ms)}ms`) : undefined,
       onAudio: command === 'som' ? audio => { uploadedAudio = uploadStickerAudio(socket, audio); uploadedAudio.catch(() => {}); } : undefined,
     });
@@ -585,10 +602,10 @@ async function handle(job: PendingJob): Promise<void> {
       // Foi feita nos limites da figurinha com som (até 30 s, 1 MB) e o som não pôde ir: a figurinha comum só
       // aceita 10 s e 500 KB, então converte de novo nesses limites.
       result = await createAnimatedSticker(input, {
-        fit, meta: STICKER_META, startSeconds: (clip?.start ?? 0) - startOffset, maxSeconds: Math.min(clipSeconds, MAX_SECONDS),
+        fit, meta: STICKER_META, still, startSeconds: (clip?.start ?? 0) - startOffset, maxSeconds: Math.min(partsSeconds ?? clipSeconds, MAX_SECONDS),
       });
       if (expired) return;
-      if (clipSeconds > MAX_SECONDS) notices.push(`Sem som a figurinha vai só até ${MAX_SECONDS} segundos.`);
+      if ((partsSeconds ?? clipSeconds) > MAX_SECONDS) notices.push(`Sem som a figurinha vai só até ${MAX_SECONDS} segundos.`);
     }
     if (!withSound) await sendPlainSticker(message, result);
     steps.push(`enviar ${Math.round(performance.now() - t1)}ms`);
@@ -881,8 +898,15 @@ async function onMessage(message: WAMessage): Promise<void> {
   if (sentAt && Date.now() - sentAt > MAX_AGE_MINUTES * 60_000) return;
   const text = messageText(normalizeMessageContent(message.message));
   const command = parseCommand(text);
-  if (!command || !firstTime(message)) return;
+  const partsOwner = `${message.key.remoteJid}|${personOf(message)}`;
+  // Sem comando: só interessa se for a segunda parte (áudio ou imagem) de um !som em espera.
+  if (!command) {
+    if (waitingParts.has(partsOwner) && firstTime(message)) await completeParts(message, partsOwner, sentAt);
+    return;
+  }
+  if (!firstTime(message)) return;
   if (!(await allowed(message))) return;
+  waitingParts.clear(partsOwner); // um comando novo cancela o que estava esperando
   const actor = await who(message);
   const name = commandName(command);
   if (command === 'atualizar') { await handleUpdateCommand(text, message, actor); return; }
@@ -914,6 +938,16 @@ async function onMessage(message: WAMessage): Promise<void> {
     await reply(message, owner ? `${HELP_TEXT}\n\n${ADMIN_HELP_TEXT}` : HELP_TEXT);
     return;
   }
+  // Foto/GIF/vídeo + áudio separado: junta agora (as duas partes já estão aqui) ou espera a outra parte.
+  if (command === 'som') {
+    const split = waitingParts.plan(partsOwner, text, message);
+    if (split?.kind === 'wait') { log.info(`${actor} usou !som`, 'esperando a outra parte (áudio ou imagem)'); await reply(message, split.reply); return; }
+    if (split?.kind === 'join') {
+      enqueue({ id: messageId(message), command, text, message: slimMessage(message), sentAt: sentAt || Date.now(), attempts: 0,
+        parts: { visual: slimMessage(split.parts.visual), audio: slimMessage(split.parts.audio) } }, actor);
+      return;
+    }
+  }
   // Orientação (sem mídia, tempo errado...) sai na hora, sem passar pela fila.
   const problem = requestProblem(command, text, message);
   if (problem) {
@@ -923,6 +957,18 @@ async function onMessage(message: WAMessage): Promise<void> {
     return;
   }
   enqueue({ id: messageId(message), command, text, message: slimMessage(message), sentAt: sentAt || Date.now(), attempts: 0 }, actor);
+}
+
+/** !som esperando a segunda parte (src/separate-audio.ts). */
+const waitingParts = new WaitingParts();
+
+/** A mensagem completou um !som em espera: põe o pedido (com as duas partes) na fila. */
+async function completeParts(message: WAMessage, owner: string, sentAt: number): Promise<void> {
+  const done = waitingParts.complete(owner, message);
+  if (!done) return;
+  const actor = await who(message);
+  enqueue({ id: messageId(message), command: 'som', text: done.text, message: slimMessage(message), sentAt: sentAt || Date.now(), attempts: 0,
+    parts: { visual: slimMessage(done.parts.visual), audio: slimMessage(done.parts.audio) } }, actor);
 }
 
 /** Texto do !erros: lista dos últimos, ou os detalhes de um pela referência. */

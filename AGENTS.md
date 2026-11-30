@@ -86,6 +86,11 @@ atualizar à mão uma vez (baixar o ZIP de novo mantendo `sessao/` e `.env`, ou 
 
 - Funciona mandando a mídia **com a legenda** ou **respondendo** a uma mídia/link com o comando.
 - `inteiro` depois do comando (`!som inteiro`) mantém a imagem toda com bordas transparentes; o padrão corta o centro.
+- **Áudio separado:** foto/GIF com `!som` faz o bot pedir o áudio (espera 2 min; a próxima mensagem de áudio da mesma pessoa na mesma conversa completa).
+  Também vale responder a um áudio com a mídia + `!som` (junta na hora; no vídeo o som é trocado), ou responder a um áudio só com `!som` e mandar a
+  mídia/link depois. Duração = a do áudio (até `MAX_SOUND_SECONDS`). Tudo em `src/separate-audio.ts` (`WaitingParts`, `combineWithAudio`);
+  no `bot.ts` só há ganchos: `waitingParts`/`completeParts` no `onMessage` e `job.parts` no `handle`. Foto parada usa `still` no
+  `createAnimatedSticker` (2 px alternando no canto, senão o WebP junta os quadros idênticos e sai sem animação).
 - **Trecho:** `!som 0:42 <link>` começa no 0:42 e usa 10 s; `!som 0:42-1:05` usa só esse pedaço (até 30 s com som, 10 s sem som). Vale para link e para vídeo
   enviado. Formatos: `42`, `42s`, `0:42`, `1:02:03`. Link do YouTube com `?t=42` já começa ali. Por link, só o trecho é baixado
   quando o vídeo é grande (funciona com vídeos de horas). Código: `parseClip` em `src/commands.ts`, `startSeconds`/`maxSeconds`
@@ -129,6 +134,7 @@ Vazio em `ALLOWED_NUMBERS` = **qualquer pessoa** pode usar. O próprio número d
 | `src/limits.ts` | Anti-flood: `RateLimiter` (por pessoa/grupo) e `Pacer` (ritmo de envio, sem perder mensagens) |
 | `src/errors.ts` | `classifyError` (erro → código curto + mensagem), `ErrorLog` (`dados/erros.jsonl`, `!erros`). Erros de usuário: `ConversionError`/`LinkError` com `code` |
 | `src/terminal.ts` | Janela do bot, minimalista: `header` (limpa a tela), `log.online/ok/fail/warn/info/update/debug` (uma linha "HH:MM símbolo texto  detalhe"), `log.block` (status, erros), prompt `›` (`attachPrompt`). Cores só em terminal de verdade e sem `NO_COLOR`; sem emoji (o cmd antigo não mostra). Use `log.*` em vez de `console.log`. Cada uso aparece como "+55 ... (Nome) usou !som" (em grupo, com o nome do grupo) — números só na janela, nunca em `dados/` |
+| `src/separate-audio.ts` | Foto/GIF/vídeo + áudio separado (`WaitingParts`, `combineWithAudio`, `findAudio`). Arquivo à parte para facilitar trazer as atualizações do projeto original |
 | `src/sticker-export.ts` | `!video`/`!foto`: figurinha → MP4/JPEG com fundo branco ou preto. Animada precisa do leitor `webp_anim` do FFmpeg (`animatedWebpSupported`); sem ele, erro `FFMPEG-ANTIGO`. Animação em loop até o fim do áudio via vídeo intermediário (o WebP animado não aceita `-stream_loop`) |
 | `src/sound-sticker.ts` (receber) | `installSoundStickerDecoder`: lê o envelope 134 de figurinha com som RECEBIDA (o Baileys descartaria) e devolve como `stickerMessage` com o áudio em `soundStickerAudio` (`stickerAudio()`). Não pode mudar a decodificação das outras mensagens (há teste). Na RESPOSTA, o WhatsApp cita só a imagem: o som vem de `SoundMemory` (`dados/figurinhas-com-som.json`, pelo id da figurinha; guarda só chaves de download, as 1000 mais recentes) |
 | `src/pending.ts` | Pedidos salvos em `dados/pedidos.json` para retomar depois de queda/atualização (abandona após 2 quedas: `TRAVOU`) |

@@ -73,6 +73,7 @@ O bot roda no seu computador ou servidor, conectado a um número de WhatsApp com
 | `!som` (ou `!fs`) | Figurinha animada **com som**, do vídeo inteiro (até 30 s). Mande o vídeo com essa legenda ou responda a um vídeo com `!som`. |
 | `!som <link>` | O mesmo, a partir de um link de **YouTube, TikTok ou Instagram**. |
 | `!som 0:42 <link>` | Começa no **0:42** e usa 10 s. `!som 0:42-1:05` usa só esse pedaço, de **até 30 s**. Também vale com vídeo enviado. |
+| `!som` + áudio separado | **Foto, GIF ou vídeo + um áudio mandado à parte.** Mande a foto/GIF com `!som` e depois o áudio (gravado ou arquivo), em até 2 minutos. Ou responda a um áudio com a foto/GIF/vídeo e a legenda `!som`, ou responda a um áudio só com `!som` e mande a imagem (ou um link) depois. Dura o tempo do áudio (até 30 s); GIF e vídeo se repetem, e o som do vídeo é trocado. |
 | `!fig` (ou `!f`, `!s`) | Figurinha comum, sem som, de foto, vídeo, GIF ou link (aceita o trecho também). |
 | `!video` (ou `!mp4`, `!v`) | **Responda a uma figurinha** com `!video` e ela vira vídeo: com o som, se for figurinha com som (a animação repete até o som acabar); animada sem som vira GIF; de imagem vira vídeo parado de 5 s. |
 | `!foto` (ou `!img`) | Responda a uma figurinha com `!foto` e ela vira foto (da animada, o primeiro quadro). |
@@ -338,6 +339,7 @@ O campo 134 e o `StickerMessage.26` não existem no protobuf do [Baileys](https:
 | [`src/errors.ts`](src/errors.ts) | Reconhece cada erro, dá o código curto e guarda o registro (`!erros`) |
 | [`src/pending.ts`](src/pending.ts) | Pedidos salvos em disco para retomar depois de uma queda |
 | [`src/sticker-export.ts`](src/sticker-export.ts) | Figurinha → vídeo (`!video`) ou foto (`!foto`) |
+| [`src/separate-audio.ts`](src/separate-audio.ts) | Foto/GIF/vídeo + áudio separado: acha as partes, espera a que falta e junta as duas |
 | [`src/terminal.ts`](src/terminal.ts) | Visual da janela do bot: abertura, horário e etiquetas coloridas (OK, FIG, AVISO, ERRO…) |
 | [`src/qr-page.ts`](src/qr-page.ts) | Página local com o QR de vinculação |
 | [`src/updater.ts`](src/updater.ts) | Atualização automática (git ou pacote do GitHub) |
