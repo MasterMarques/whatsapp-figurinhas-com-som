@@ -28,10 +28,19 @@ if (!build) { console.error(`Plataforma sem FFmpeg configurado: ${platform}`); p
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const target = join(root, 'vendor', 'ffmpeg', platform);
 
+/** Baixa com até 4 tentativas: o GitHub às vezes devolve um erro passageiro (já veio até "HTTP 618"). */
 async function download(url) {
-  const res = await fetch(url, { redirect: 'follow' });
-  if (!res.ok) throw new Error(`HTTP ${res.status} em ${url}`);
-  return Buffer.from(await res.arrayBuffer());
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const res = await fetch(url, { redirect: 'follow' });
+      if (!res.ok) throw new Error(`HTTP ${res.status} em ${url}`);
+      return Buffer.from(await res.arrayBuffer());
+    } catch (error) {
+      if (attempt >= 4) throw error;
+      console.warn(`${error.message}; tentando de novo (${attempt + 1}/4)...`);
+      await new Promise(resolve => setTimeout(resolve, attempt * 10_000));
+    }
+  }
 }
 
 const checksums = (await download(`${RELEASE}/checksums.sha256`)).toString('utf8');
