@@ -31,6 +31,10 @@ nsis:
   shortcutName: Figurinhas com Som
   runAfterFinish: true
   artifactName: Figurinhas-com-Som-Setup.${ext}
+  # Mostra a etapa da instalação (build/installer.nsh). Os textos novos só existem em português e inglês, e os
+  # outros idiomas geram aviso de "texto não definido", que o electron-builder trataria como erro.
+  include: build/installer.nsh
+  warningsAsErrors: false
 linux:
   target: [AppImage, deb]
   category: Utility
