@@ -1,18 +1,20 @@
 {
   "name": "whatsapp-figurinhas-com-som",
+  "productName": "Figurinhas com Som",
   "version": "0.3.0",
   "private": true,
   "type": "module",
+  "main": "dist/src/desktop/main.js",
   "description": "Bot de WhatsApp que transforma vídeos em figurinhas animadas com som (WhatsApp sound sticker bot).",
   "license": "MIT",
   "author": "Gabriel Fonseca Silva",
-  "homepage": "https://github.com/coelhobugado/whatsapp-figurinhas-com-som#readme",
+  "homepage": "https://github.com/MasterMarques/whatsapp-figurinhas-com-som#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/coelhobugado/whatsapp-figurinhas-com-som.git"
+    "url": "git+https://github.com/MasterMarques/whatsapp-figurinhas-com-som.git"
   },
   "bugs": {
-    "url": "https://github.com/coelhobugado/whatsapp-figurinhas-com-som/issues"
+    "url": "https://github.com/MasterMarques/whatsapp-figurinhas-com-som/issues"
   },
   "engines": {
     "node": ">=22.12"
@@ -23,7 +25,13 @@
     "bench": "tsx scripts/bench.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test test/*.test.ts",
-    "check": "npm run typecheck && npm test"
+    "check": "npm run typecheck && npm test",
+    "painel": "tsx src/desktop/panel-cli.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "app": "npm run build && electron .",
+    "icone": "node scripts/make-icon.mjs",
+    "ffmpeg:baixar": "node scripts/download-ffmpeg.mjs",
+    "instalador": "npm run build && electron-builder --publish never"
   },
   "dependencies": {
     "@tobyg74/tiktok-api-dl": "1.3.7",
@@ -39,6 +47,8 @@
     "@types/node": "22.20.5",
     "@types/qrcode": "1.5.5",
     "@types/qrcode-terminal": "0.12.2",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
     "typescript": "5.9.3"
   },
   "keywords": [

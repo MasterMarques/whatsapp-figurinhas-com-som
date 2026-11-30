@@ -1,0 +1,46 @@
+# Instaladores do app de desktop (src/desktop/main.ts).
+#   npm run ffmpeg:baixar   (uma vez: FFmpeg que vai dentro do instalador, em vendor/ffmpeg/<plataforma>)
+#   npm run instalador      (gera em release/)
+# Na versão publicada, o workflow .github/workflows/instaladores.yml faz isso no Windows e no Linux.
+appId: io.github.mastermarques.figurinhascomsom
+productName: Figurinhas com Som
+copyright: Copyright (c) 2026 Gabriel Fonseca Silva e colaboradores (MIT)
+directories:
+  output: release
+  buildResources: build
+# Sem asar: o bot roda como processo Node separado (ELECTRON_RUN_AS_NODE) e lê os arquivos direto da pasta.
+asar: false
+# Nenhuma dependência nativa é usada pelo bot (o canvas é opcional e fica de fora).
+npmRebuild: false
+files:
+  - dist/src/**
+  - build/icon.png
+  - package.json
+  - "!node_modules/{tsx,esbuild,@esbuild,typescript,canvas,@types}/**"
+win:
+  target: nsis
+  icon: build/icon.png
+  extraResources:
+    - from: vendor/ffmpeg/win32
+      to: ffmpeg
+nsis:
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Figurinhas com Som
+  runAfterFinish: true
+  artifactName: Figurinhas-com-Som-Setup.${ext}
+linux:
+  target: [AppImage, deb]
+  category: Utility
+  icon: build/icon.png
+  synopsis: Bot de WhatsApp que faz figurinhas com som
+  maintainer: MasterMarques <41557647+MasterMarques@users.noreply.github.com>
+  # Sem janela de navegador própria, o sandbox do Chromium não protege nada aqui e impede o AppImage de abrir
+  # em distribuições que bloqueiam namespaces sem privilégio (ex.: Ubuntu 24.04).
+  executableArgs: [--no-sandbox]
+  artifactName: Figurinhas-com-Som-${arch}.${ext}
+  extraResources:
+    - from: vendor/ffmpeg/linux
+      to: ffmpeg

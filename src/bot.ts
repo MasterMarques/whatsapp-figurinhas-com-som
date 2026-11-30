@@ -28,6 +28,7 @@ import { PendingStore, slimMessage, type PendingJob } from './pending.js';
 import { FairQueue, TimeoutError, withTimeout, type AddResult, type RefusalReason } from './queue.js';
 import { markConnected, setQr, startQrPage } from './qr-page.js';
 import { installSoundStickerDecoder, sendSoundSticker, SoundMemory, stickerAudio, uploadStickerAudio } from './sound-sticker.js';
+import { APP_UPDATE_TEXT, listenPanel, notifyPanel, underPanel } from './desktop/bridge.js';
 import { combineWithAudio, WaitingParts } from './separate-audio.js';
 import { parseBackground, stickerToImage, stickerToVideo } from './sticker-export.js';
 import { addStickerMetadata, inspectWebp, readStickerMetadata } from './webp.js';
@@ -742,7 +743,7 @@ let checkedAtStartup = false;
  * e o bot já começa nela. Se o GitHub não responder logo, segue com a versão atual.
  */
 async function updateAtStartup(): Promise<void> {
-  if (!autoUpdate) return;
+  if (!autoUpdate || underPanel) return;
   checkedAtStartup = true;
   const update = runUpdate();
   const outcome = await Promise.race([update, wait(30_000).then(() => undefined)]);
@@ -761,7 +762,7 @@ async function updateAtStartup(): Promise<void> {
  * ligada, instala; desligada, só avisa no terminal que saiu versão nova.
  */
 function scheduleUpdates(): void {
-  if (updateTimer) return;
+  if (updateTimer || underPanel) return; // no app, a versão nova vem pelo instalador
   const tick = async () => {
     if (updating || stopping) return;
     if (!autoUpdate) {
@@ -787,6 +788,7 @@ function scheduleUpdates(): void {
  * `say` recebe o texto com *negrito* do WhatsApp; `mark` põe a reação na mensagem, quando há uma.
  */
 async function updateAction(action: UpdateAction, say: (text: string) => Promise<void>, mark: (emoji: string) => Promise<void> = async () => {}): Promise<void> {
+  if (underPanel) { await say(APP_UPDATE_TEXT); return; }
   if (action !== 'agora') {
     autoUpdate = action === 'ligar';
     const saved = await saveEnvSetting('AUTO_UPDATE', String(autoUpdate)).then(() => true,
@@ -1013,6 +1015,7 @@ async function showPairingCode(current: WASocket): Promise<boolean> {
 
 /** Mostra o QR de vinculação: na janela e na página local. */
 function showQr(qr: string): void {
+  if (underPanel) { notifyPanel({ type: 'qr', qr }); return; } // no app, o QR aparece no painel
   setQr(qr);
   startQrPage(QR_PORT, { open: process.env.ABRIR_QR === 'true' });
   // Tela limpa a cada QR novo (ele muda a cada ~20 s): só o cabeçalho, a instrução e o QR.
@@ -1038,6 +1041,7 @@ async function connect(): Promise<void> {
     if (connection === 'open') {
       reconnectAttempt = 0;
       markConnected();
+      notifyPanel({ type: 'status', status: 'connected' });
       online = true;
       if (connectedOnce) log.ok('conectado de novo');
       else {
@@ -1060,6 +1064,7 @@ async function connect(): Promise<void> {
             ? { code: 'NUMERO-BLOQUEADO', text: 'O WhatsApp recusou a conexão (403). O número pode ter sido bloqueado.' }
             : undefined;
       if (fatal) {
+        notifyPanel({ type: 'status', status: fatal.code === 'SESSAO-DESCONECTADA' ? 'loggedOut' : fatal.code === 'SESSAO-DUPLICADA' ? 'replaced' : 'forbidden' });
         const entry = errorLog.record(lastDisconnect?.error ?? new Error(fatal.text), 'conexão', { status }, { code: fatal.code });
         detachPrompt();
         logError(fatal.text, undefined, `erro ${fatal.code} · ref ${entry.ref}`);
@@ -1068,6 +1073,7 @@ async function connect(): Promise<void> {
       const delay = status === DisconnectReason.restartRequired ? 500 : Math.min(60_000, 1000 * 2 ** Math.min(reconnectAttempt++, 6));
       online = false;
       // "restartRequired" é a troca normal de conexão logo depois de escanear o QR: não é queda.
+      if (status !== DisconnectReason.restartRequired) notifyPanel({ type: 'status', status: 'reconnecting' });
       if (status !== DisconnectReason.restartRequired)
         log.warn(`conexão caiu · tentando de novo em ${seconds(delay)}`,
           reconnectAttempt > 3 ? 'confira a internet; o que chegar nesse tempo será respondido quando voltar' : undefined);
@@ -1102,6 +1108,18 @@ async function shutdown(signal: string): Promise<void> {
 
 process.on('SIGINT', () => { void shutdown('SIGINT'); });
 process.on('SIGTERM', () => { void shutdown('SIGTERM'); });
+// No app: o painel pede para desligar, ou para trocar de número (desvincula este aparelho; o painel apaga a sessão).
+listenPanel({
+  shutdown: () => { void shutdown('SIGTERM'); },
+  logout: () => {
+    if (stopping) return;
+    stopping = true;
+    clearTimeout(reconnectTimer);
+    void Promise.race([queue.idle(), wait(15_000)])
+      .then(() => Promise.race([socket?.logout().catch(() => {}), wait(5_000)]))
+      .then(() => process.exit(0));
+  },
+});
 // Erro solto numa promessa: registra e segue. Exceção não tratada: o estado pode estar quebrado, então registra
 // e sai com o código de queda; o inicializador reabre o bot e os pedidos salvos em dados/ são retomados.
 process.on('unhandledRejection', error => { reportError(error, 'processo (promessa sem tratamento)'); });
@@ -1134,6 +1152,7 @@ header(VERSION, reopenNote());
 const [problems, FFMPEG_VERSION] = await Promise.all([checkTools(), ffmpegVersion()]);
 for (const warning of allowedNumberWarnings(ALLOWED_LIST)) log.warn('ALLOWED_NUMBERS', warning);
 if (problems.length) {
+  notifyPanel({ type: 'status', status: 'tools', detail: problems.join(' ') });
   log.fail('o bot não pode começar');
   lines(`${problems.map(p => `  - ${p}`).join('\n')}\n\n  Instale um FFmpeg completo:\n` +
     '  Windows: winget install Gyan.FFmpeg · Linux: sudo apt install ffmpeg · macOS: brew install ffmpeg');

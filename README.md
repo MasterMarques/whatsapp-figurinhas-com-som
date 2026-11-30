@@ -11,27 +11,34 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/coelhobugado/whatsapp-figurinhas-com-som/releases/latest/download/whatsapp-figurinhas-com-som.zip"><b>⬇️ Baixar o bot (ZIP)</b></a> ·
+  <a href="#app-com-instalador-windows-e-linux"><b>⬇️ Baixar o app (Windows e Linux)</b></a> ·
+  <a href="https://github.com/MasterMarques/whatsapp-figurinhas-com-som/releases/latest/download/whatsapp-figurinhas-com-som.zip">Baixar o código (ZIP)</a> ·
   <a href="#instalação">Como instalar</a> ·
   <a href="#termux-android">Termux (Android)</a> ·
-  <a href="https://github.com/coelhobugado/whatsapp-figurinhas-com-som/discussions">Dúvidas</a>
+  <a href="https://github.com/MasterMarques/whatsapp-figurinhas-com-som/issues">Dúvidas</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/coelhobugado/whatsapp-figurinhas-com-som/actions/workflows/test.yml"><img src="https://github.com/coelhobugado/whatsapp-figurinhas-com-som/actions/workflows/test.yml/badge.svg" alt="testes"></a>
-  <a href="https://github.com/coelhobugado/whatsapp-figurinhas-com-som/releases/latest"><img src="https://img.shields.io/github/v/release/coelhobugado/whatsapp-figurinhas-com-som?label=vers%C3%A3o" alt="versão"></a>
-  <a href="https://github.com/coelhobugado/whatsapp-figurinhas-com-som/releases"><img src="https://img.shields.io/github/downloads/coelhobugado/whatsapp-figurinhas-com-som/total?label=downloads" alt="downloads"></a>
+  <a href="https://github.com/MasterMarques/whatsapp-figurinhas-com-som/actions/workflows/test.yml"><img src="https://github.com/MasterMarques/whatsapp-figurinhas-com-som/actions/workflows/test.yml/badge.svg" alt="testes"></a>
+  <a href="https://github.com/MasterMarques/whatsapp-figurinhas-com-som/releases/latest"><img src="https://img.shields.io/github/v/release/MasterMarques/whatsapp-figurinhas-com-som?label=vers%C3%A3o" alt="versão"></a>
+  <a href="https://github.com/MasterMarques/whatsapp-figurinhas-com-som/releases"><img src="https://img.shields.io/github/downloads/MasterMarques/whatsapp-figurinhas-com-som/total?label=downloads" alt="downloads"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-MIT-green" alt="Licença MIT"></a>
   <img src="https://img.shields.io/badge/node-%E2%89%A522.12-339933?logo=node.js&logoColor=white" alt="Node.js 22.12+">
   <img src="https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
   <img src="https://img.shields.io/badge/FFmpeg-007808?logo=ffmpeg&logoColor=white" alt="FFmpeg">
 </p>
 
+
+> **Esta é a versão de [MasterMarques](https://github.com/MasterMarques), baseada no projeto original de
+> [coelhobugado](https://github.com/coelhobugado/whatsapp-figurinhas-com-som) (licença MIT).** O que ela tem a mais:
+> - **App com instalador para Windows e Linux:** instala com dois cliques, abre um painel no navegador para conectar e configurar, sem terminal e sem instalar Node.js ou FFmpeg.
+> - **Foto, GIF ou vídeo + áudio separado:** mande a imagem com `!som` e depois o áudio, e sai uma figurinha com esse som.
+
 ---
 
 <p align="center">
   <img src="docs/exemplo-lhama.webp" alt="Figurinha animada de uma lhama, gerada pelo bot a partir do curta Caminandes" width="256"><br>
-  <sub>Figurinha de verdade, gerada pelo bot em 3,6 s com <code>!som 1:10-1:14</code>. 🔊 <a href="https://github.com/coelhobugado/whatsapp-figurinhas-com-som/raw/main/docs/exemplo-lhama.mp4"><b>Baixe o vídeo com som</b></a> (165 KB; o GitHub não toca som em imagens).<br>
+  <sub>Figurinha de verdade, gerada pelo bot em 3,6 s com <code>!som 1:10-1:14</code>. 🔊 <a href="https://github.com/MasterMarques/whatsapp-figurinhas-com-som/raw/main/docs/exemplo-lhama.mp4"><b>Baixe o vídeo com som</b></a> (165 KB; o GitHub não toca som em imagens).<br>
   Cena do curta <a href="https://studio.blender.org/projects/caminandes/">Caminandes: Llama Drama</a> © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</sub>
 </p>
 
@@ -55,7 +62,7 @@ O bot roda no seu computador ou servidor, conectado a um número de WhatsApp com
 - ⏱️ **Trecho exato**: `!som 0:42` ou `!som 0:42-0:47`, até de vídeos de horas (só o pedaço é baixado). Link do YouTube com tempo (`?t=42`) já começa no ponto certo.
 - 🖱️ **Instalação de 1 clique** no Windows: instala o que falta e abre o QR no navegador.
 - 📱 **Roda no celular**: funciona no [Termux](#termux-android) (Android), conectando por código, sem precisar de computador nem de QR.
-- 🔄 **Atualiza sozinho**: confere a cada 6 horas se saiu [versão nova](https://github.com/coelhobugado/whatsapp-figurinhas-com-som/releases), instala e reabre. Dá para desligar digitando `atualizar off` na janela do bot (ou `!atualizar off` pelo WhatsApp, para quem cuida do bot).
+- 🔄 **Atualiza sozinho**: confere a cada 6 horas se saiu [versão nova](https://github.com/MasterMarques/whatsapp-figurinhas-com-som/releases), instala e reabre. Dá para desligar digitando `atualizar off` na janela do bot (ou `!atualizar off` pelo WhatsApp, para quem cuida do bot).
 - ⚡ **Rápido**: ~3–8 s por figurinha, mesmo com vídeo 1080p pesado ([veja como](#como-ficou-rápido)).
 - 🖼️ **Sem bordas pretas**: preenche o quadrado 512×512 cortando o centro, ou `inteiro` para manter a imagem toda com fundo transparente.
 - 🏷️ **Nome do pacote personalizado** ("Criada por …") gravado na figurinha.
@@ -89,11 +96,33 @@ O bot roda no seu computador ou servidor, conectado a um número de WhatsApp com
 
 ## Instalação
 
+### App com instalador (Windows e Linux)
+
+O jeito mais simples: **não precisa instalar mais nada** (o FFmpeg já vem dentro) e não tem terminal.
+
+| Sistema | Baixe | Como abrir |
+|---|---|---|
+| **Windows 10/11** | [**Figurinhas-com-Som-Setup.exe**](https://github.com/MasterMarques/whatsapp-figurinhas-com-som/releases/latest/download/Figurinhas-com-Som-Setup.exe) | Dois cliques. Se aparecer "O Windows protegeu o computador", clique em **Mais informações › Executar assim mesmo** (o instalador não tem assinatura paga). |
+| **Ubuntu, Debian, Mint** | [**Figurinhas-com-Som-amd64.deb**](https://github.com/MasterMarques/whatsapp-figurinhas-com-som/releases/latest/download/Figurinhas-com-Som-amd64.deb) | Dois cliques para abrir na Central de Programas e instalar. |
+| **Outras distribuições Linux** | [**Figurinhas-com-Som-x86_64.AppImage**](https://github.com/MasterMarques/whatsapp-figurinhas-com-som/releases/latest/download/Figurinhas-com-Som-x86_64.AppImage) | Clique com o botão direito › **Propriedades › Permitir executar como programa**, depois dois cliques. |
+
+Depois de instalar:
+
+1. O programa abre o **painel no navegador**, com um QR code.
+2. No celular do bot: **WhatsApp › Configurações › Aparelhos conectados › Conectar um aparelho** e escaneie.
+3. Pronto. No painel dá para mudar o **nome das figurinhas**, escolher **quem pode usar**, ligar o bot **junto com o computador**, **trocar de número** e **desligar**.
+
+O bot fica rodando em segundo plano, com um ícone perto do relógio (clique para abrir o painel de novo; botão direito › Sair para desligar).
+Abrir o programa outra vez também reabre o painel. Os dados (conexão e configurações) ficam na pasta do usuário e continuam ao instalar uma versão nova por cima.
+O app não se atualiza sozinho: para atualizar, baixe o instalador novo e instale por cima.
+
+Sem instalar nada, pelo código: `npm install` e `npm run painel` abre o mesmo painel (dados em `app-dados/`).
+
 ### Jeito fácil (1 clique)
 
 **Windows**
 
-1. **[Baixe o ZIP da versão mais nova](https://github.com/coelhobugado/whatsapp-figurinhas-com-som/releases/latest/download/whatsapp-figurinhas-com-som.zip)** e extraia a pasta.
+1. **[Baixe o ZIP da versão mais nova](https://github.com/MasterMarques/whatsapp-figurinhas-com-som/releases/latest/download/whatsapp-figurinhas-com-som.zip)** e extraia a pasta.
 2. Dê dois cliques em **`INICIAR-WINDOWS.bat`**.
    - Se o Windows avisar "O Windows protegeu o computador", clique em **Mais informações › Executar assim mesmo**.
 3. Ele instala sozinho o que faltar (Node.js e FFmpeg, pelo `winget`), pergunta o nome que vai aparecer nas figurinhas e liga o bot.
@@ -103,7 +132,7 @@ Nas próximas vezes, é só dar dois cliques no mesmo arquivo. Para desligar, fe
 
 **macOS / Linux**
 
-[Baixe o ZIP](https://github.com/coelhobugado/whatsapp-figurinhas-com-som/releases/latest/download/whatsapp-figurinhas-com-som.zip) (ou `git clone`), abra o Terminal na pasta e rode:
+[Baixe o ZIP](https://github.com/MasterMarques/whatsapp-figurinhas-com-som/releases/latest/download/whatsapp-figurinhas-com-som.zip) (ou `git clone`), abra o Terminal na pasta e rode:
 
 ```bash
 bash iniciar-mac-linux.sh
@@ -120,7 +149,7 @@ Ele confere Node.js e FFmpeg (instala pelo Homebrew ou `apt` quando dá), instal
 
    ```bash
    pkg update -y && pkg install -y git
-   git clone https://github.com/coelhobugado/whatsapp-figurinhas-com-som.git
+   git clone https://github.com/MasterMarques/whatsapp-figurinhas-com-som.git
    cd whatsapp-figurinhas-com-som && bash iniciar-termux.sh
    ```
 
@@ -145,7 +174,7 @@ Nas próximas vezes: `cd whatsapp-figurinhas-com-som && bash iniciar-termux.sh`.
 **Rodando**
 
 ```bash
-git clone https://github.com/coelhobugado/whatsapp-figurinhas-com-som.git
+git clone https://github.com/MasterMarques/whatsapp-figurinhas-com-som.git
 cd whatsapp-figurinhas-com-som
 npm install
 cp .env.example .env      # no Windows: copy .env.example .env
@@ -158,7 +187,7 @@ Pronto: mande um vídeo com a legenda `!som` para o número do bot.
 
 ## Atualização automática
 
-O bot só se atualiza para **versões publicadas** na [página de versões](https://github.com/coelhobugado/whatsapp-figurinhas-com-som/releases), nunca para um commit qualquer: o que chega até você passou pelos testes e foi lançado de propósito.
+O bot só se atualiza para **versões publicadas** na [página de versões](https://github.com/MasterMarques/whatsapp-figurinhas-com-som/releases), nunca para um commit qualquer: o que chega até você passou pelos testes e foi lançado de propósito.
 
 Toda vez que você abre o bot, antes de conectar no WhatsApp, ele confere se saiu versão nova no GitHub. Se saiu, instala, reabre sozinho e já começa na versão nova. Depois, com ele ligado, confere de novo a cada 6 horas: se sair versão nova, termina os pedidos em andamento, instala e reabre. Quando as dependências mudam, ele roda o `npm ci` sozinho. Tudo aparece na mesma janela do cmd/terminal:
 
@@ -343,6 +372,10 @@ O campo 134 e o `StickerMessage.26` não existem no protobuf do [Baileys](https:
 | [`src/terminal.ts`](src/terminal.ts) | Visual da janela do bot: abertura, horário e etiquetas coloridas (OK, FIG, AVISO, ERRO…) |
 | [`src/qr-page.ts`](src/qr-page.ts) | Página local com o QR de vinculação |
 | [`src/updater.ts`](src/updater.ts) | Atualização automática (git ou pacote do GitHub) |
+| [`src/desktop/main.ts`](src/desktop/main.ts) | App de desktop (Electron): ícone na bandeja, abre o painel no navegador, liga com o computador |
+| [`src/desktop/panel.ts`](src/desktop/panel.ts) | Painel: roda o bot em segundo plano e serve a página (QR, estado, configurações) só para este computador |
+| [`src/desktop/bridge.ts`](src/desktop/bridge.ts) | O que muda no bot quando ele roda dentro do app (QR e estado para o painel, sem atualização automática) |
+| [`electron-builder.yml`](electron-builder.yml) | Instaladores: `.exe` (Windows), `.AppImage` e `.deb` (Linux), com o FFmpeg dentro |
 | [`scripts/iniciar-bot.mjs`](scripts/iniciar-bot.mjs) | Inicializador do `npm start`: reabre o bot depois de atualizar |
 
 ```bash
@@ -418,7 +451,7 @@ Sim, o bot precisa estar rodando para responder. Se ficar fora do ar por pouco t
 - Fills the 512×512 square (center crop) or keeps the whole frame with transparent borders (`!som inteiro`).
 - Custom sticker pack name, per-user fair queue, friendly error messages, silent-audio detection, graceful fallback to a regular sticker.
 - Runs on a phone: Termux (Android) is supported via `bash iniciar-termux.sh`, linking with a pairing code instead of a QR code (`PAIRING_NUMBER`).
-- Self-updating: checks every 6 hours for a new [published release](https://github.com/coelhobugado/whatsapp-figurinhas-com-som/releases) (fast-forward to the release tag for clones, release tarball for ZIP installs), then restarts itself. The bot owner can turn it off with `!atualizar off` (or `AUTO_UPDATE=false`).
+- Self-updating: checks every 6 hours for a new [published release](https://github.com/MasterMarques/whatsapp-figurinhas-com-som/releases) (fast-forward to the release tag for clones, release tarball for ZIP installs), then restarts itself. The bot owner can turn it off with `!atualizar off` (or `AUTO_UPDATE=false`).
 - Conversion runs locally; no third-party conversion service. Links are fetched from the platforms themselves (one TikTok fallback uses SSSTik).
 
 **Quick start:** install Node.js 22.12+ and FFmpeg (with libwebp, libopus, libx264), then:

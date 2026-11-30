@@ -71,6 +71,26 @@ conecta por código (`PAIRING_NUMBER`), porque não dá para escanear o QR na pr
 WhatsApp (só o número do bot ou `ADMIN_NUMBERS`), ou `AUTO_UPDATE=false` no `.env`. Quem instalou antes dessa função precisa
 atualizar à mão uma vez (baixar o ZIP de novo mantendo `sessao/` e `.env`, ou `git pull`).
 
+## 3b. App de desktop (só neste fork: MasterMarques/whatsapp-figurinhas-com-som)
+
+Este repositório é um fork de `coelhobugado/whatsapp-figurinhas-com-som` (remote `upstream`). Para trazer as novidades de lá:
+`git fetch upstream && git merge upstream/main`. As adições do fork ficam em arquivos próprios para o merge ser fácil:
+`src/desktop/*`, `src/separate-audio.ts`, `electron-builder.yml`, `.github/workflows/instaladores.yml`, `scripts/download-ffmpeg.mjs`,
+`scripts/make-icon.mjs`. No `bot.ts` há só ganchos curtos (`underPanel`/`notifyPanel`/`listenPanel` e `waitingParts`/`job.parts`).
+
+- **Para quem não programa, recomende o instalador** (README › "App com instalador"): `Figurinhas-com-Som-Setup.exe` (Windows),
+  `.deb` (Ubuntu/Debian) ou `.AppImage` (outras). Abre o painel no navegador (QR, nome das figurinhas, quem pode usar, ligar com o
+  computador, trocar de número, desligar). Não tem terminal nem `.env`: a configuração fica em `config.json` na pasta de dados do app
+  (`%APPDATA%\Figurinhas com Som` no Windows, `~/.config/Figurinhas com Som` no Linux), com `sessao/` e `dados/` ao lado.
+- **Como funciona:** `main.ts` (Electron, sem janela) chama `startPanel` (`panel.ts`), que roda o bot compilado (`dist/src/bot.js`) como
+  processo filho com `ELECTRON_RUN_AS_NODE=1`, `PANEL=1`, `AUTO_UPDATE=false` e os caminhos do FFmpeg embutido. O bot manda QR e estado
+  pela IPC (`bridge.ts`); o painel serve a página em `127.0.0.1` e só aceita pedidos com `Host`/`Origin` dele (contra DNS rebinding e
+  outros sites). Dentro do app o `!atualizar` responde para baixar o instalador novo: a atualização do projeto trocaria arquivos do programa.
+- **Rodar sem instalar:** `npm run painel` (dados em `app-dados/`). `npm run app` abre o Electron a partir do código.
+- **Gerar instalador:** `npm run ffmpeg:baixar` (BtbN, confere o SHA-256 e os encoders) e `npm run instalador` → `release/`.
+  **Publicar:** a tag `vX.Y.Z` dispara `release.yml` (ZIP do código) e `instaladores.yml` (Windows e Linux, anexados à mesma release).
+- Sem assinatura de código: o Windows mostra "O Windows protegeu o computador" → **Mais informações › Executar assim mesmo**.
+
 ## 4. Comandos do bot (o que o usuário final digita no WhatsApp)
 
 | Comando | Apelidos | Faz |
