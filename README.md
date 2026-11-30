@@ -34,6 +34,11 @@
 > - **App com instalador para Windows e Linux:** instala com dois cliques, abre um painel no navegador para conectar e configurar, sem terminal e sem instalar Node.js ou FFmpeg.
 > - **Foto, GIF ou vídeo + áudio separado:** mande a imagem com `!som` e depois o áudio, e sai uma figurinha com esse som.
 
+<p align="center">
+  <a href="#app-com-instalador-windows-e-linux"><img src="docs/painel.gif" alt="Painel do app no navegador: QR para conectar, pedidos chegando no registro e configuração do nome das figurinhas e de quem pode usar" width="640"></a><br>
+  <sub>O painel do app: conecta pelo QR, mostra os pedidos chegando e muda o nome das figurinhas e quem pode usar, sem terminal. <i>(Gravado com o bot de demonstração: o QR e os nomes são fictícios.)</i></sub>
+</p>
+
 ---
 
 <p align="center">
@@ -57,6 +62,8 @@ O bot roda no seu computador ou servidor, conectado a um número de WhatsApp com
 
 ## Recursos
 
+- 💻 **App com instalador** para Windows e Linux: dois cliques para instalar, painel no navegador para conectar e configurar, ícone perto do relógio. Sem terminal, sem instalar Node.js nem FFmpeg ([como instalar](#app-com-instalador-windows-e-linux)).
+- 🎵 **Foto ou GIF + áudio separado**: mande a imagem com `!som` e depois um áudio (gravado ou arquivo), e sai uma figurinha que toca esse áudio. Vídeo também vale: o som dele é trocado.
 - 🔊 **Figurinha com som**: a partir de vídeo de celular, GIF ou vídeo mandado como documento.
 - 🔗 **Direto do link**: YouTube, TikTok ou Instagram, sem baixar nada no celular.
 - ⏱️ **Trecho exato**: `!som 0:42` ou `!som 0:42-0:47`, até de vídeos de horas (só o pedaço é baixado). Link do YouTube com tempo (`?t=42`) já começa no ponto certo.
@@ -106,11 +113,21 @@ O jeito mais simples: **não precisa instalar mais nada** (o FFmpeg já vem dent
 | **Ubuntu, Debian, Mint** | [**Figurinhas-com-Som-amd64.deb**](https://github.com/MasterMarques/whatsapp-figurinhas-com-som/releases/latest/download/Figurinhas-com-Som-amd64.deb) | Dois cliques para abrir na Central de Programas e instalar. |
 | **Outras distribuições Linux** | [**Figurinhas-com-Som-x86_64.AppImage**](https://github.com/MasterMarques/whatsapp-figurinhas-com-som/releases/latest/download/Figurinhas-com-Som-x86_64.AppImage) | Clique com o botão direito › **Propriedades › Permitir executar como programa**, depois dois cliques. |
 
+<p align="center">
+  <img src="docs/instalador.png" alt="Instalador do Windows mostrando as etapas: copiando os arquivos, criando os atalhos, abrindo o painel" width="400"><br>
+  <sub>O instalador do Windows mostra cada etapa. A primeira (copiar os arquivos) leva de 1 a 2 minutos.</sub>
+</p>
+
 Depois de instalar:
 
 1. O programa abre o **painel no navegador**, com um QR code.
 2. No celular do bot: **WhatsApp › Configurações › Aparelhos conectados › Conectar um aparelho** e escaneie.
 3. Pronto. No painel dá para mudar o **nome das figurinhas**, escolher **quem pode usar**, ligar o bot **junto com o computador**, **trocar de número** e **desligar**.
+
+<details>
+<summary><b>Ver o painel inteiro</b> (depois de conectado)</summary>
+<p align="center"><img src="docs/painel.png" alt="Painel do app conectado: aviso de que o bot está funcionando, configurações e registro do que o bot está fazendo" width="560"></p>
+</details>
 
 O bot fica rodando em segundo plano, com um ícone perto do relógio (clique para abrir o painel de novo; botão direito › Sair para desligar).
 Abrir o programa outra vez também reabre o painel. Os dados (conexão e configurações) ficam na pasta do usuário e continuam ao instalar uma versão nova por cima.

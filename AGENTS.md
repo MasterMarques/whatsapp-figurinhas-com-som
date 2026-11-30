@@ -89,6 +89,9 @@ Este repositório é um fork de `coelhobugado/whatsapp-figurinhas-com-som` (remo
 - **Rodar sem instalar:** `npm run painel` (dados em `app-dados/`). `npm run app` abre o Electron a partir do código.
 - **Gerar instalador:** `npm run ffmpeg:baixar` (BtbN, confere o SHA-256 e os encoders) e `npm run instalador` → `release/`.
   **Publicar:** a tag `vX.Y.Z` dispara `release.yml` (ZIP do código) e `instaladores.yml` (Windows e Linux, anexados à mesma release).
+- **Imagens do README** (`docs/painel.gif`, `docs/painel.png`): `npm run capturas` grava o painel com o bot de demonstração
+  (`scripts/demo-bot.mjs`: QR falso, nomes fictícios). Refaça quando o painel mudar. `docs/instalador.png` são fotos da janela do instalador.
+- O instalador do Windows mostra a etapa (`build/installer.nsh`): textos de até ~45 caracteres, senão a 2ª linha sai cortada.
 - Sem assinatura de código: o Windows mostra "O Windows protegeu o computador" → **Mais informações › Executar assim mesmo**.
 
 ## 4. Comandos do bot (o que o usuário final digita no WhatsApp)

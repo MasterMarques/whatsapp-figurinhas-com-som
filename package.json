@@ -31,7 +31,8 @@
     "app": "npm run build && electron .",
     "icone": "node scripts/make-icon.mjs",
     "ffmpeg:baixar": "node scripts/download-ffmpeg.mjs",
-    "instalador": "npm run build && electron-builder --publish never"
+    "instalador": "npm run build && electron-builder --publish never",
+    "capturas": "npm run build && electron scripts/capturas.mjs"
   },
   "dependencies": {
     "@tobyg74/tiktok-api-dl": "1.3.7",
