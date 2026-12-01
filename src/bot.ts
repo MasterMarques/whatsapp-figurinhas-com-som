@@ -27,6 +27,7 @@ import { Pacer, RateLimiter } from './limits.js';
 import { PendingStore, slimMessage, type PendingJob } from './pending.js';
 import { FairQueue, TimeoutError, withTimeout, type AddResult, type RefusalReason } from './queue.js';
 import { markConnected, setQr, startQrPage } from './qr-page.js';
+import { forgetWhatsAppVersion, whatsAppVersion } from './wa-version.js';
 import { installSoundStickerDecoder, sendSoundSticker, SoundMemory, stickerAudio, uploadStickerAudio } from './sound-sticker.js';
 import { parseBackground, stickerToImage, stickerToVideo } from './sticker-export.js';
 import { addStickerMetadata, inspectWebp, readStickerMetadata } from './webp.js';
@@ -83,6 +84,10 @@ const LATE_TEXT = 'Desculpe a demora: eu estava fora do ar quando você mandou.'
 const logger = pino({ level: process.env.LOG_LEVEL || 'silent' });
 let socket: WASocket;
 let reconnectAttempt = 0;
+/** Recusas seguidas por versão velha (405). */
+let tooOldInARow = 0;
+/** Código com que o WhatsApp recusa uma versão velha do WhatsApp Web ("client too old"). */
+const CLIENT_TOO_OLD = 405;
 let reconnectTimer: NodeJS.Timeout | undefined;
 let updateTimer: NodeJS.Timeout | undefined;
 let stopping = false;
@@ -981,7 +986,9 @@ function showQr(qr: string): void {
 async function connect(): Promise<void> {
   await mkdir(AUTH_DIR, { recursive: true });
   const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
-  const current = makeWASocket({ auth: state, logger, markOnlineOnConnect: false, syncFullHistory: false });
+  const { version, fromWhatsApp } = await whatsAppVersion();
+  if (DEBUG) log.debug(`versão do WhatsApp Web ${version.join('.')} (${fromWhatsApp ? 'perguntada ao WhatsApp' : 'reserva: não deu para perguntar'})`);
+  const current = makeWASocket({ version, auth: state, logger, markOnlineOnConnect: false, syncFullHistory: false });
   socket = current;
   current.ev.on('creds.update', () => { saveCreds().catch(error => logError('não consegui salvar a sessão do WhatsApp', error, technicalText(error))); });
   current.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
@@ -991,6 +998,7 @@ async function connect(): Promise<void> {
     }
     if (connection === 'open') {
       reconnectAttempt = 0;
+      tooOldInARow = 0;
       markConnected();
       online = true;
       if (connectedOnce) log.ok('conectado de novo');
@@ -1012,17 +1020,24 @@ async function connect(): Promise<void> {
           ? { code: 'SESSAO-DUPLICADA', text: 'Outra cópia do bot abriu esta mesma sessão. Feche a outra antes de rodar esta.' }
           : status === DisconnectReason.forbidden
             ? { code: 'NUMERO-BLOQUEADO', text: 'O WhatsApp recusou a conexão (403). O número pode ter sido bloqueado.' }
-            : undefined;
+            : status === CLIENT_TOO_OLD && ++tooOldInARow >= 3
+              ? { code: 'WHATSAPP-VERSAO', text: 'O WhatsApp recusou a versão do bot (405) três vezes. Confira a internet e abra o bot de novo: ele procura atualização ao abrir.' }
+              : undefined;
       if (fatal) {
         const entry = errorLog.record(lastDisconnect?.error ?? new Error(fatal.text), 'conexão', { status }, { code: fatal.code });
         detachPrompt();
         logError(fatal.text, undefined, `erro ${fatal.code} · ref ${entry.ref}`);
         process.exit(1);
       }
+      // Versão velha: pergunta a atual de novo antes de reconectar.
+      if (status === CLIENT_TOO_OLD) forgetWhatsAppVersion();
+      else tooOldInARow = 0;
       const delay = status === DisconnectReason.restartRequired ? 500 : Math.min(60_000, 1000 * 2 ** Math.min(reconnectAttempt++, 6));
       online = false;
       // "restartRequired" é a troca normal de conexão logo depois de escanear o QR: não é queda.
-      if (status !== DisconnectReason.restartRequired)
+      if (status === CLIENT_TOO_OLD)
+        log.warn(`o WhatsApp recusou a versão do bot (405) · tentando com a versão atual em ${seconds(delay)}`);
+      else if (status !== DisconnectReason.restartRequired)
         log.warn(`conexão caiu · tentando de novo em ${seconds(delay)}`,
           reconnectAttempt > 3 ? 'confira a internet; o que chegar nesse tempo será respondido quando voltar' : undefined);
       clearTimeout(reconnectTimer);

@@ -253,6 +253,7 @@ Quem cuida do bot manda `!erros` para ver os últimos erros, ou `!erros 3f9a1c` 
 | `FIGURINHA-VIDEO`, `FIGURINHA-FOTO` | O `!video`/`!foto` não conseguiu converter a figurinha |
 | `FFMPEG-ANTIGO` | Figurinha animada, mas o FFmpeg instalado é antigo e não lê WebP animado (precisa de uma versão com o leitor `webp_anim`) |
 | `SESSAO-DESCONECTADA`, `SESSAO-DUPLICADA`, `NUMERO-BLOQUEADO` | Problemas de conexão que reabrir não resolve |
+| `WHATSAPP-VERSAO` | O WhatsApp recusou a versão do bot (erro 405) três vezes seguidas. O bot pergunta a versão atual ao WhatsApp a cada conexão; se isso falhar, confira a internet e abra o bot de novo (ele procura atualização ao abrir) |
 | `INTERNO` | Erro não previsto: veja os detalhes com `!erros <ref>` |
 
 ## Configuração (`.env`)

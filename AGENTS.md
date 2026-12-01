@@ -134,6 +134,7 @@ Vazio em `ALLOWED_NUMBERS` = **qualquer pessoa** pode usar. O próprio número d
 | `src/pending.ts` | Pedidos salvos em `dados/pedidos.json` para retomar depois de queda/atualização (abandona após 2 quedas: `TRAVOU`) |
 | `scripts/ligar-com-windows.ps1` + `LIGAR-COM-O-WINDOWS.bat` | Atalho na pasta Inicializar do Windows (alterna ligado/desligado) |
 | `src/qr-page.ts` | Página local com o QR |
+| `src/wa-version.ts` | Versão do WhatsApp Web informada ao conectar: pergunta a atual a web.whatsapp.com (`whatsAppVersion`, guarda 6 h); se falhar, usa `FALLBACK_WA_VERSION` (**atualize a cada lançamento**). Versão velha dá erro 405 |
 | `src/updater.ts` | Atualização automática: `checkForUpdate()` (git ou pacote do GitHub), `installTarball`, `saveEnvSetting`. Nunca toca `.env`, `sessao/`, `saida/`, `node_modules/` |
 | `scripts/iniciar-bot.mjs` | O que o `npm start` roda: abre `src/bot.ts` e o reabre quando ele sai com 75 (atualizou) ou 76 (atualizou e precisa de `npm ci`). JS puro, só módulos do Node |
 | `src/cli.ts` | `npm run converter -- video.mp4 [--trecho 0:42-0:47]` — testa a conversão sem WhatsApp, grava em `saida/` |
@@ -165,6 +166,7 @@ Vazio em `ALLOWED_NUMBERS` = **qualquer pessoa** pode usar. O próprio número d
 | `Outra cópia do bot abriu esta mesma sessão` | Dois bots abertos | Fechar o outro terminal |
 | `O celular desconectou o bot` | Sessão removida no celular | Apagar a pasta `sessao/` e escanear de novo |
 | `O WhatsApp recusou a conexão (403)` | Número possivelmente bloqueado | Não há conserto no código; usar outro número |
+| `O WhatsApp recusou a versão do bot (405)` | Versão do WhatsApp Web velha | O bot pergunta a atual e tenta de novo sozinho; se repetir (`WHATSAPP-VERSAO`), conferir a internet e abrir de novo. No código: subir `FALLBACK_WA_VERSION` em `src/wa-version.ts` |
 | Figurinha chegou sem som | Vídeo sem áudio, áudio mudo, ou WhatsApp recusou o formato | O bot já explica o motivo na conversa; é comportamento esperado |
 | `!som <link>` / `!fig <link>` falha | Sites mudam e quebram os baixadores | Tentar de novo; instalar `yt-dlp` como reserva (`YTDLP_PATH`); atualizar dependências |
 | `Atualização automática: há arquivos do bot modificados…` | Instalação pelo git com arquivos mudados | `git checkout .` para descartar, ou desligar a atualização e atualizar à mão |
