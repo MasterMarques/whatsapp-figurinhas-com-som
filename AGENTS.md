@@ -162,7 +162,7 @@ Vazio em `ALLOWED_NUMBERS` = **qualquer pessoa** pode usar. O próprio número d
   `ConversionError`/`LinkError`; as outras em `src/bot.ts` (`trySoundSticker`, `handle`, `onMessage`, `refusalNotice`) e `HELP_TEXT` em `src/commands.ts`.
 - **Novo tipo de erro**: lançar `ConversionError(mensagem, 'CODIGO')` (ou `LinkError`) se a mensagem for para o usuário;
   para erros de sistema, ensinar `classifyError` a reconhecê-lo. Pôr o código na tabela do README e um caso em `test/resiliencia.test.ts`.
-- **Mudar limites de figurinha** (10 s, 16 MB, 500 KB): constantes no topo de `src/convert.ts`. A figurinha **com som** tem limites próprios, medidos em teste: `MAX_SOUND_SECONDS` (30; pode subir até 60) e `MAX_SOUND_BYTES` (1 MB; **não aumente**: medido em dez/2026, de 1,07 MB para cima o som toca mas a imagem não aparece). Os limites 512 px / 500 KB / 100 KB da figurinha sem som vêm do WhatsApp — **não aumente**, a figurinha passa a ser recusada.
+- **Mudar limites de figurinha** (10 s, 16 MB, 500 KB): constantes no topo de `src/convert.ts`. A figurinha **com som** tem limites próprios, medidos em teste: `MAX_SOUND_SECONDS` (30; **não aumente**: desde dez/2026 o WhatsApp corta o som em ~30 s, issue #24) e `MAX_SOUND_BYTES` (1 MB; **não aumente**: medido em dez/2026, de 1,07 MB para cima o som toca mas a imagem não aparece). Os limites 512 px / 500 KB / 100 KB da figurinha sem som vêm do WhatsApp — **não aumente**, a figurinha passa a ser recusada.
 - **Testar conversão sem WhatsApp**: `npm run converter -- video.mp4 [--inteiro]`.
 
 ## 7. Problemas comuns → o que dizer ao usuário
