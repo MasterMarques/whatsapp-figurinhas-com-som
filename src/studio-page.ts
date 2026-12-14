@@ -26,7 +26,6 @@ export const STUDIO_PAGE = `<!doctype html><html lang="pt-BR"><head><meta charse
 <section class="card" id="send-panel" aria-labelledby="send-title" hidden><h2 id="send-title"><span class="step">3</span>Escolha onde enviar</h2><div class="send-grid"><div><label for="destino">Conversa ou grupo autorizado<select id="destino"><option value="">Escolha um destino</option><option value="own">Meu próprio WhatsApp</option></select></label></div><div class="send-actions"><button class="button secondary" id="descartar" type="button">Descartar</button><button class="button" id="enviar" type="button">Enviar figurinha</button></div></div><div id="send-status" role="status" aria-live="polite"></div><p class="send-note">A figurinha só será enviada depois que você clicar em “Enviar figurinha”.</p></section>
 </div><div class="footer">Sua prévia fica disponível por 5 minutos e não é enviada automaticamente.</div></main>
 <script>
-const api = path => path;
 const byId = id => document.getElementById(id);
 const status = (message, error=false) => { for(const id of ['status','send-status']){byId(id).textContent=message;byId(id).className=error?'error':'';} };
 let loaded = null, current = null, mediaUrl = null;
@@ -35,13 +34,13 @@ function reset(){loaded=null;current=null;byId('preparar').disabled=true;byId('e
 function formData(){return {link:byId('link').value.trim(),start:byId('inicio').value.trim(),end:byId('fim').value.trim(),mode:byId('modo').value,fit:byId('ajuste').value};}
 for(const id of ['link','inicio','fim','modo','ajuste']) byId(id).addEventListener('input',()=>{reset();status('');});
 async function request(path, payload){
-  const response=await fetch(api(path),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+  const response=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
   const body=await response.json().catch(()=>({}));
   if(!response.ok||!body.ok) throw new Error(body.erro||'O bot não respondeu. Tente de novo.');
   return body;
 }
 async function showVideo(path){
-  const response=await fetch(api(path),{cache:'no-store'});
+  const response=await fetch(path,{cache:'no-store'});
   if(!response.ok||!(response.headers.get('content-type')||'').includes('video/mp4'))
     throw new Error('Não consegui abrir a prévia. Tente carregar o vídeo novamente.');
   const blob=await response.blob();
@@ -60,7 +59,7 @@ async function showVideo(path){
 }
 async function destinations(){
   try{
-    const response=await fetch(api('/estudio/destinos'));
+    const response=await fetch('/estudio/destinos');
     const data=await response.json();
     if(!response.ok||!data.ok) return;
     const select=byId('destino');

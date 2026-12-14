@@ -268,7 +268,7 @@ export async function handleStudioRequest(req: IncomingMessage, res: ServerRespo
   } catch (error) {
     if (error instanceof StudioError) { reply(error.status, { ok: false, erro: error.message }); return true; }
     options.onError?.(error);
-    reply(500, { ok: false, erro: error instanceof Error ? error.message : 'Não consegui completar o pedido.' });
+    reply(500, { ok: false, erro: 'Não consegui completar o pedido. O erro aparece na janela do bot e no !erros.' });
     return true;
   }
 }

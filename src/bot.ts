@@ -2016,7 +2016,7 @@ function startInbox(): void {
     handleFile: sendInboxFile, maxFileBytes: MAX_INPUT_BYTES,
     studio: WEB_STUDIO ? { online: () => online, load: studio.load, getLoaded: studio.getLoaded,
       prepare: studio.prepare, getPreview: studio.getPreview, targets: studioTargets, send: sendStudio,
-      onError: error => { reportError(error, 'estúdio web', { silent: true }); } } : undefined,
+      onError: error => { reportError(error, 'estúdio web'); } } : undefined,
     onError: error => { reportError(error, 'entrada local'); },
   });
   server.on('error', error => log.warn(`a entrada local (porta ${LOCAL_INBOX_PORT}) não abriu`, `${error.message} · mude LOCAL_INBOX_PORT no .env`));
