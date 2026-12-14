@@ -446,7 +446,7 @@ npm run check                                # tipos + testes (os testes usam o 
 ## Perguntas frequentes
 
 **Qual o tamanho máximo de uma figurinha com som?**
-O bot faz figurinhas com som de até **30 segundos** e 1 MB. Os dois limites vêm do WhatsApp: desde dezembro de 2026 ele para o som em ~30 segundos (antes tocava até 60), e a imagem só aparece até ~1 MB: de 1,07 MB para cima toca o som e a figurinha fica em branco. Figurinha sem som segue o limite oficial: 10 segundos e 500 KB.
+O bot faz figurinhas com som de até **30 segundos** e 1 MB. Os dois limites vêm do WhatsApp: desde dezembro de 2026 ele para o som em ~30 segundos (antes tocava até 60), e a imagem só aparece até ~1 MB: de 1,07 MB para cima toca o som e a figurinha fica em branco. No celular, figurinha com som de até ~10 segundos fica repetindo; acima disso toca uma vez só (teste de outro usuário, issue #24). Figurinha sem som segue o limite oficial: 10 segundos e 500 KB.
 
 **Como fazer figurinha com som no WhatsApp?**
 Rode este bot, mande um vídeo (ou um link do YouTube, TikTok, Instagram ou X) para o número dele com `!som` e use a figurinha que voltar: dá para reencaminhá-la para outras conversas.

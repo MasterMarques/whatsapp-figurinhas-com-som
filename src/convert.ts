@@ -14,6 +14,7 @@ export const DEFAULT_SECONDS = 10;
  * Figurinha COM SOM: o WhatsApp aceita bem mais que os limites oficiais da figurinha comum.
  * Em novembro de 2026 (Android) tocaram até o fim figurinhas de 60 s, mas em dezembro de 2026 o WhatsApp
  * passou a parar o som em ~30 s, mesmo com `seconds` maior na mensagem (issue #24).
+ * Segundo o teste de outro usuário (issue #24), som de até ~10 s repete em loop; acima disso toca uma vez só.
  *
  * Não aumente MAX_SOUND_SECONDS: o som seria cortado no meio. Para mudar, troque só o número abaixo:
  * o limite do áudio e os textos de ajuda acompanham.
