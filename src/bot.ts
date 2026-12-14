@@ -30,6 +30,7 @@ import { FloodGuard, Pacer, RateLimiter } from './limits.js';
 import { PendingStore, slimMessage, type PendingJob } from './pending.js';
 import { FairQueue, TimeoutError, withTimeout, type AddResult, type RefusalReason } from './queue.js';
 import { markConnected, setQr, startQrPage } from './qr-page.js';
+import { createStudioController, studioTargetAllowed, StudioError, type StudioSendRequest, type StudioTarget } from './web-studio.js';
 import { InboxError, isWebp, loadOrCreateToken, startLocalInbox, type InboxFile, type InboxResult, type InboxSticker } from './local-inbox.js';
 import { forgetWhatsAppVersion, whatsAppVersion } from './wa-version.js';
 import { newPollSecret, PollMenus, pollValues, type PollMenu, type PollOption } from './poll-menu.js';
@@ -50,6 +51,7 @@ const DATA_DIR = process.env.DATA_DIR || './dados';
 const QR_PORT = Number(process.env.QR_PORT || 3999);
 /** Entrada local (extensão do navegador ou script neste computador manda figurinha pronta para o dono). Desligada por padrão. */
 const LOCAL_INBOX = process.env.LOCAL_INBOX === 'true';
+const WEB_STUDIO = process.env.WEB_STUDIO === 'true';
 const LOCAL_INBOX_PORT = Number(process.env.LOCAL_INBOX_PORT || 3998);
 const numberList = (value: string | undefined) => (value ?? '').split(/[,;\s]+/).filter(n => /\d/.test(n));
 /** Números (DDI+DDD+número, só dígitos) que podem usar o bot. Vazio = qualquer pessoa. */
@@ -1940,16 +1942,85 @@ async function sendInboxMoving(file: InboxFile): Promise<InboxResult> {
   return { withSound, to: maskedNumber(to), notice };
 }
 
+const studio = createStudioController(queue, STICKER_META, JOB_TIMEOUT_MS);
+let studioSending = false;
+
+async function studioTargets(): Promise<StudioTarget[]> {
+  const numbers = [...new Set([LOCAL_INBOX_TO, ...ADMIN_LIST].filter((n): n is string => !!n))];
+  const activeGroups = (await allGroups()).filter(group => groups.get(group.id).state === 'ativo');
+  return [
+    ...numbers.map(number => ({ id: `number:${number}`, name: `Contato autorizado · final ${number.slice(-4)}` })),
+    ...activeGroups.map(group => ({ id: `group:${group.id}`, name: `Grupo: ${plainName(group.subject) || 'sem nome'}` })),
+  ];
+}
+
+async function studioDestination(request: StudioSendRequest): Promise<string> {
+  if (request.kind === 'own') return jidNormalizedUser(socket.user?.id ?? '');
+  const activeGroups = request.kind === 'group'
+    ? (await allGroups()).filter(group => groups.get(group.id).state === 'ativo').map(group => group.id) : [];
+  if (!studioTargetAllowed(request, [LOCAL_INBOX_TO, ...ADMIN_LIST].filter((n): n is string => !!n), activeGroups))
+    throw new StudioError('Esse destino não está autorizado ou o grupo foi silenciado.', 403);
+  if (request.kind === 'group') return request.target!;
+  const digits = request.target!;
+  const found = (await socket.onWhatsApp(...phoneVariants(digits)))?.find(item => item.exists);
+  if (!found) throw new StudioError('Não achei esse número no WhatsApp.');
+  return found.jid;
+}
+
+async function sendStudio(request: StudioSendRequest): Promise<{ withSound: boolean; to: string; notice?: string }> {
+  if (studioSending || studio.busy()) throw new StudioError('O bot está ocupado. Tente de novo em instantes.', 429);
+  const item = studio.getItem(request.id);
+  if (!item) throw new StudioError('A prévia venceu. Prepare a figurinha de novo.', 404);
+  const preview = item.preview;
+  studioSending = true;
+  try {
+    const to = await studioDestination(request);
+    let withSound = false;
+    let notice: string | undefined;
+    if (preview.audio) {
+      try {
+        const sent = await retryOnce(async () => {
+          await pacer.wait();
+          return sendSoundSticker(socket, to, {
+            sticker: preview.sticker, audio: preview.audio!, durationMs: preview.durationMs,
+          });
+        }, 'Envio do estúdio com som');
+        soundMemory.remember(sent.id, sent.audio);
+        withSound = true;
+      } catch (error) {
+        reportError(error, 'estúdio web (som)', { silent: true });
+        notice = 'O WhatsApp recusou o som; mandei a figurinha sem som.';
+      }
+    }
+    if (!withSound) {
+      const needsPlain = preview.sticker.length > MAX_ANIMATED_BYTES || preview.durationMs > MAX_SECONDS * 1000;
+      const plain = needsPlain ? await createAnimatedSticker(item.source, {
+        fit: item.fit, meta: STICKER_META, startSeconds: item.start, maxSeconds: MAX_SECONDS,
+      }) : undefined;
+      await retryOnce(() => send(to, {
+        sticker: plain?.sticker ?? preview.sticker, isAnimated: true, width: 512, height: 512,
+      }), 'Envio do estúdio');
+    }
+    studio.discard(request.id);
+    stats.stickers++;
+    log.ok('estúdio web enviou figurinha', withSound ? 'com som' : 'sem som');
+    return { withSound, to: request.kind === 'group' ? 'grupo' : 'conversa', notice };
+  } finally { studioSending = false; }
+}
+
 function startInbox(): void {
   if (!LOCAL_INBOX) return;
   inboxToken = loadOrCreateToken(DATA_DIR);
   const server = startLocalInbox({
     port: LOCAL_INBOX_PORT, token: inboxToken, online: () => online, handle: sendInboxSticker,
     handleFile: sendInboxFile, maxFileBytes: MAX_INPUT_BYTES,
+    studio: WEB_STUDIO ? { online: () => online, load: studio.load, getLoaded: studio.getLoaded,
+      prepare: studio.prepare, getPreview: studio.getPreview, targets: studioTargets, send: sendStudio,
+      onError: error => { reportError(error, 'estúdio web', { silent: true }); } } : undefined,
     onError: error => { reportError(error, 'entrada local'); },
   });
   server.on('error', error => log.warn(`a entrada local (porta ${LOCAL_INBOX_PORT}) não abriu`, `${error.message} · mude LOCAL_INBOX_PORT no .env`));
-  server.on('listening', () => log.info('mandar figurinhas do computador', `abra http://localhost:${LOCAL_INBOX_PORT}`));
+  server.on('listening', () => log.info('entrada local', `abra http://localhost:${LOCAL_INBOX_PORT}${WEB_STUDIO ? ' · estúdio em /estudio' : ''}`));
 }
 
 /** "entrada" na janela: a página para arrastar arquivos, e o endereço e a senha para extensões e programas. */
@@ -2128,6 +2199,7 @@ if (problems.length) {
   process.exit(1);
 }
 status(false, 'conectando...');
+if (WEB_STUDIO && !LOCAL_INBOX) log.warn('estúdio web', 'Ligue LOCAL_INBOX=true junto com WEB_STUDIO=true no .env.');
 startInbox();
 // Figurinha com som recebida: lê o áudio antes que o Baileys o descarte (necessário para o !video).
 installSoundStickerDecoder();
