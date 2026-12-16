@@ -33,16 +33,15 @@ tem npm || erro 'O npm não foi encontrado. Instale o pacote npm com apk.'
 ok "Node.js $(node -v) e npm $(npm -v)"
 
 passo 'Conferindo o FFmpeg'
-ffmpeg_ok() {
-  tem ffmpeg && tem ffprobe || return 1
-  encoders="$(ffmpeg -hide_banner -encoders 2>/dev/null || true)"
-  for encoder in libwebp_anim libwebp libopus libx264; do
-    printf '%s\n' "$encoders" | grep -q "[[:space:]]$encoder[[:space:]]" || return 1
-  done
-}
-if ! ffmpeg_ok; then apk_instalar ffmpeg; fi
-ffmpeg_ok || erro 'O FFmpeg precisa ter libwebp_anim, libwebp, libopus e libx264. Confira o pacote disponível no seu sistema.'
-ok 'FFmpeg completo'
+sh scripts/ffmpeg-alpine.sh
+if [ -x /usr/local/bin/ffmpeg ] && [ -x /usr/local/bin/ffprobe ]; then
+  export FFMPEG_PATH=/usr/local/bin/ffmpeg FFPROBE_PATH=/usr/local/bin/ffprobe
+elif [ -x /usr/bin/ffmpeg ] && [ -x /usr/bin/ffprobe ]; then
+  export FFMPEG_PATH=/usr/bin/ffmpeg FFPROBE_PATH=/usr/bin/ffprobe
+else
+  erro 'FFmpeg ou ffprobe não ficou disponível após a instalação.'
+fi
+ok "FFmpeg $($FFMPEG_PATH -version | sed -n '1s/^ffmpeg version //p' | cut -d' ' -f1) completo ($FFMPEG_PATH)"
 
 APK_SEM_PROMPT=1 apk_instalar yt-dlp >/dev/null 2>&1 || true
 if tem yt-dlp; then ok 'yt-dlp disponível'; else printf '%s\n' '   yt-dlp opcional não instalado: alguns links podem falhar.'; fi
