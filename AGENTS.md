@@ -10,7 +10,7 @@
 
 Bot de WhatsApp (Node.js + TypeScript + Baileys + FFmpeg) que recebe um vídeo com a legenda `!som`
 e devolve uma **figurinha animada que toca o áudio do vídeo**. Também faz figurinha comum (`!fig`).
-Os dois aceitam link de TikTok/Instagram/YouTube no lugar do vídeo (`!som <link>`, `!fig <link>`).
+Os dois aceitam link de TikTok/Instagram/YouTube/X no lugar do vídeo (`!som <link>`, `!fig <link>`).
 
 Roda no computador do usuário, conectado a um número de WhatsApp como "aparelho conectado" (via QR code).
 
@@ -36,11 +36,13 @@ O usuário típico **não é programador**. Ele quer o bot funcionando e talvez 
 **Caminho mais fácil (recomende primeiro):**
 
 - **Windows:** baixar o ZIP do GitHub (**Code › Download ZIP**), extrair e dar dois cliques em `INICIAR-WINDOWS.bat`.
-  Ele instala Node.js e FFmpeg pelo `winget` se faltarem, roda `npm ci`, cria o `.env` (perguntando o nome das figurinhas)
+  Ele instala Node.js e FFmpeg pelo `winget` se faltarem (sem winget, ou se ele falhar, baixa as versões portáteis de nodejs.org,
+  gyan.dev e do GitHub do yt-dlp para `%LOCALAPPDATA%igurinhas-com-som`, confere o SHA-256 e põe no PATH do usuário), roda `npm ci`, cria o `.env` (perguntando o nome das figurinhas)
   e liga o bot abrindo o QR no navegador. Se o Windows mostrar "O Windows protegeu o computador":
   **Mais informações › Executar assim mesmo**. Se disser que não achou o FFmpeg logo após instalar: fechar e abrir de novo.
 - **macOS/Linux:** `bash iniciar-mac-linux.sh` na pasta do projeto (usa Homebrew/apt quando possível).
-- Os dois aceitam um modo de teste que prepara tudo sem ligar o bot: `scripts/iniciar.ps1 -SoPreparar` / `bash iniciar-mac-linux.sh --so-preparar`.
+- **Alpine e derivados com `apk`:** `sh iniciar-alpine.sh` na pasta do projeto (independente do inicializador macOS/Linux e de Bash; detecta `apk` sem conferir nome ou versão do sistema). Atualiza os pacotes necessários com `apk add --upgrade`; quando o FFmpeg não tem os recursos exigidos ou há versão estável nova, baixa o código oficial assinado, compila e instala em `/usr/local`, então fixa os caminhos usados pelo bot. Tenta atualizar `yt-dlp` sem pedir senha em cada abertura. Instala npm com `--omit=peer --ignore-scripts` para evitar a compilação de `canvas`/`sharp`; repete a instalação se uma tentativa falhou.
+- Os três inicializadores aceitam um modo de teste que prepara tudo sem ligar o bot: `scripts/iniciar.ps1 -SoPreparar` / `bash iniciar-mac-linux.sh --so-preparar` / `sh iniciar-alpine.sh --so-preparar`.
 
 **Caminho manual (se o fácil falhar):**
 
@@ -100,12 +102,17 @@ Este repositório é um fork de `coelhobugado/whatsapp-figurinhas-com-som` (remo
 |---|---|---|
 | `!som` | `!fs`, `!figsom` | Figurinha animada **com som** (vídeo, GIF, vídeo como documento, ou link) |
 | `!fig` | `!figurinha`, `!f`, `!s` | Figurinha comum, sem som (foto, vídeo, GIF, ou link) |
+| `!img+som` | — | Respondendo a uma foto: usa a foto como visual e o áudio do link (até 30 s por padrão) |
+| `!vid+som` | — | Respondendo a um vídeo: usa o vídeo como visual e o áudio do link (10 s por padrão; intervalo escolhido até 30 s) |
 | `!video` | `!vídeo`, `!mp4`, `!v` | **Respondendo a uma figurinha**: vira MP4 (com o som se for figurinha com som; animada sem som vira GIF; de imagem, vídeo parado de 5 s). `preto` muda o fundo |
 | `!foto` | `!img`, `!imagem`, `!toimg` | Respondendo a uma figurinha: vira foto JPEG (primeiro quadro). `preto` muda o fundo |
 | `!roubar` | `!renomear`, `!take`, `!rename`, `!steal` | Respondendo a uma figurinha: `!roubar Pacote \| Autor` devolve a mesma figurinha com outro nome (mantém emojis e som). Sem figurinha citada ou sem nome, responde `STEAL_HELP` explicando como se faz (`parseStealArgs` em `src/commands.ts`, `handleSteal` em `src/bot.ts`) |
-| `!ajuda` | `!help`, `!comandos` | Lista os comandos (para quem cuida do bot, inclui o `!atualizar`) |
+| `!ajuda` | `!menu`, `!help`, `!comandos` | Menu curto (`helpText` em `src/commands.ts`): uma linha a mais para adms (`!painel`) e para o dono (`!dono`). Tópicos: `!ajuda link/imgsom/trecho/video/limites/roubar/painel/dono`. Comando quase certo (`!fgi`) recebe "Quis dizer !fig?" (`suggestCommand`) |
+| `!dono` | `!owner` | **Só dono**: painel numa enquete (`sendOwnerHub`) com conexão, fila, grupos, privado e atalhos |
 | `!atualizar` | `!update` | **Só dono** (número do bot ou `ADMIN_NUMBERS`): atualiza agora; `off`/`on` desliga/liga a automática |
 | `!erros` | `!erro`, `!logs` | **Só dono**: últimos erros; `!erros <ref>` mostra o detalhe técnico de um |
+| `!painel`, `!silenciar`, `!ativar`, `!soadm`, `!auto`, `!pacote` | `!config`; `!bloquear`/`!mutar`; `!liberar`/`!desmutar`; `!autofig`; `!nomepacote` | **Adms do grupo** (dentro dele; `isGroupAdmin` confere a lista de adms, o bot não precisa ser adm) e o dono (também do privado: `!auto 3 on`). `handleGroupAdminCommand` em `src/bot.ts` |
+| `!entrar`, `!grupos`, `!sair`, `!privado` | `!join`, `!leave` | **Só dono**: entrar por link (`groupAcceptInvite`), lista numerada de todos os grupos (`groupFetchAllParticipating`; os números valem para a última lista), sair (pede `sim`), `!grupos novos silenciados`, `!grupos dono responde`/`calado` (dono atendido ou não nos grupos silenciados), `!privado off`. `handleOwnerGroupCommand` |
 
 - Funciona mandando a mídia **com a legenda** ou **respondendo** a uma mídia/link com o comando.
 - `inteiro` depois do comando (`!som inteiro`) mantém a imagem toda com bordas transparentes; o padrão corta o centro.
@@ -136,7 +143,10 @@ Este repositório é um fork de `coelhobugado/whatsapp-figurinhas-com-som` (remo
 | "Fila enche rápido" | `MAX_PENDING=40` (e, num computador bom, `MAX_PARALLEL=3`) |
 | "Quero que responda o que chegou com ele desligado há mais tempo" | `MAX_MESSAGE_AGE_MINUTES=600` |
 | "Quero que ligue junto com o Windows" | Dois cliques em `LIGAR-COM-O-WINDOWS.bat` (de novo desfaz) |
+| "Quero fazer figurinha de arquivo que está no computador" | `LOCAL_INBOX=true`, abrir o bot de novo e abrir http://localhost:3998 (arrastar os arquivos) |
+| "Quero abrir a página em outros aparelhos do meu Wi-Fi" | `LOCAL_INBOX_LAN_CIDR=192.168.0.0/24` (ajustar à rede). O estúdio pede a senha mostrada ao digitar `entrada` em qualquer aparelho, inclusive localhost |
 | "Não quero que ele se atualize sozinho" | `AUTO_UPDATE=false` (ou digitar `atualizar off` na janela do bot) |
+| "Só quero o bot em alguns grupos" / "Uso no meu número e ele responde em tudo" | Pelo WhatsApp, no privado do bot: `!grupos novos silenciados`, `!silenciar todos`, `!ativar <n>` nos certos e `!privado off`. Por grupo, os adms usam `!silenciar`, `!soadm on`, `!auto on` |
 | "Quero usar o !atualizar do meu número" | `ADMIN_NUMBERS=5511999998888` (mesmo formato do `ALLOWED_NUMBERS`) |
 
 Depois de mudar o `.env`, é preciso **parar (`Ctrl + C`) e rodar `npm start` de novo**.
@@ -152,7 +162,7 @@ Vazio em `ALLOWED_NUMBERS` = **qualquer pessoa** pode usar. O próprio número d
 | `src/ffmpeg.ts` | Roda FFmpeg/ffprobe sem shell, `checkTools()`, `ConversionError` (mensagem para usuário) vs `ToolError` (só log) |
 | `src/sound-sticker.ts` | Monta e envia a figurinha com som (campos de protobuf não oficiais, patch em `proto.Message.encode`) |
 | `src/webp.ts` | Lê WebP e grava o nome do pacote (EXIF) |
-| `src/link-download.ts` | Pega o vídeo de links do TikTok/Instagram/YouTube para `!som`/`!fig`, com fontes de reserva (+ `yt-dlp` opcional). Bibliotecas que falam com a plataforma (exceção: a fonte de reserva `tiktok-api-dl v2` usa o site SSSTik) e FFmpeg limitado a HTTPS. Busca só o trecho pedido (`fetchClip`) quando o vídeo é grande |
+| `src/link-download.ts` | Pega o vídeo de links do TikTok/Instagram/YouTube/X para `!som`/`!fig`, com fontes de reserva (+ `yt-dlp` opcional). No X, a 1ª fonte é o endereço público de incorporar posts (`cdn.syndication.twimg.com`, sem biblioteca); post privado ou sensível só pelo `yt-dlp`, e com login nem ele. Bibliotecas que falam com a plataforma (exceção: a fonte de reserva `tiktok-api-dl v2` usa o site SSSTik) e FFmpeg limitado a HTTPS. Busca só o trecho pedido (`fetchClip`) quando o vídeo é grande |
 | `src/queue.ts` | `FairQueue`: vários pedidos em paralelo, vez da conversa menos atendida, nunca dois da mesma pessoa juntos, limites por pessoa/conversa/total, tempo máximo |
 | `src/limits.ts` | Anti-flood: `RateLimiter` (por pessoa/grupo) e `Pacer` (ritmo de envio, sem perder mensagens) |
 | `src/errors.ts` | `classifyError` (erro → código curto + mensagem), `ErrorLog` (`dados/erros.jsonl`, `!erros`). Erros de usuário: `ConversionError`/`LinkError` com `code` |
@@ -162,13 +172,19 @@ Vazio em `ALLOWED_NUMBERS` = **qualquer pessoa** pode usar. O próprio número d
 | `src/sound-sticker.ts` (receber) | `installSoundStickerDecoder`: lê o envelope 134 de figurinha com som RECEBIDA (o Baileys descartaria) e devolve como `stickerMessage` com o áudio em `soundStickerAudio` (`stickerAudio()`). Não pode mudar a decodificação das outras mensagens (há teste). Na RESPOSTA, o WhatsApp cita só a imagem: o som vem de `SoundMemory` (`dados/figurinhas-com-som.json`, pelo id da figurinha; guarda só chaves de download, as 1000 mais recentes) |
 | `src/pending.ts` | Pedidos salvos em `dados/pedidos.json` para retomar depois de queda/atualização (abandona após 2 quedas: `TRAVOU`) |
 | `scripts/ligar-com-windows.ps1` + `LIGAR-COM-O-WINDOWS.bat` | Atalho na pasta Inicializar do Windows (alterna ligado/desligado) |
-| `src/qr-page.ts` | Página local com o QR |
+| `src/qr-page.ts` | Página do QR, local por padrão; com `LOCAL_INBOX_LAN_CIDR`, acessível só na faixa Wi-Fi configurada durante a vinculação e com senha nos outros aparelhos |
+| `src/web-studio.ts` + `src/studio-page.ts` + `src/studio-waiting-page.ts` | Estúdio opcional (`WEB_STUDIO=true` junto com `LOCAL_INBOX=true`) na porta 3998, acessível só em 127.0.0.1 por padrão. `LOCAL_INBOX_LAN_CIDR` permite a faixa Wi-Fi escolhida. Antes da conexão mostra o link do QR somente se `waitingForQr()` em `src/qr-page.ts` indicar QR pendente; durante reconexão mostra apenas que está conectando. Depois exige senha em qualquer aparelho, inclusive localhost. A página carrega o trecho e mostra o MP4 para conferência (com FFmpeg anterior ao 9.0, que não lê WebP animado, `showSticker` mostra a própria figurinha e o som); a figurinha é feita do arquivo original. Só envia ao próprio número, a `LOCAL_INBOX_TO`/`ADMIN_NUMBERS` ou a grupos ativos, com validação no servidor. `src/local-inbox.ts` protege as rotas com `checkCaller` e cookie de sessão. |
+| `src/local-inbox.ts` + `src/inbox-page.ts` + `src/inbox-auth-page.ts` | "Mandar figurinhas do computador" (`LOCAL_INBOX=true`, porta `LOCAL_INBOX_PORT`): página em `/` para arrastar arquivos (mesma origem local, sem senha: `samePage`) e, para extensões/scripts com a senha de `dados/entrada-local.token`, `POST /figurinha` (WebP + som em base64) e `POST /arquivo` (arquivo cru). Só 127.0.0.1 por padrão; `LOCAL_INBOX_LAN_CIDR` libera a faixa IPv4 indicada, com conferência do IP de origem, Host e Origin, e exige senha em todos os pedidos dos outros aparelhos. No bot: `sendInboxSticker`/`sendInboxFile` mandam para `LOCAL_INBOX_TO`/1º `ADMIN_NUMBERS`; som de fora passa por `normalizeStickerAudio`, figurinha parada com som por `stillToAnimated` (`src/convert.ts`). "entrada" na janela mostra endereço e senha |
+| `src/group-settings.ts` | ONDE e COMO o bot responde (`ALLOWED_NUMBERS` é QUEM): estado de cada grupo (ativo/silenciado), só adms, auto-figurinha e pacote, em `dados/grupos.json`; `NEW_GROUPS` e `PRIVATE_CHATS` no `.env`. Na 1ª vez, `adopt` deixa ativos os grupos em que o bot já está. Quem decide calar é `silenceReason` em `src/bot.ts`; o dono é atendido em tudo, menos com figurinha/menu num grupo silenciado (`silencesOwner`; `OWNER_IN_SILENCED_GROUPS=true` ou `!grupos dono responde` muda isso). Pausa por flood: `FloodGuard` em `src/limits.ts` |
+| `src/poll-menu.ts` | Enquetes como botões: o WhatsApp não aceita mais botões de conta comum. `PollMenus.register` guarda a chave secreta de cada enquete (gerada pelo bot), `readVote` decifra o voto com `decryptPollVote` tentando os ids (número e @lid) do bot e de quem votou. Enquete vale 10 min; "tirar o voto" é ignorado; depois de cada ação o bot manda o painel de novo. Toda enquete precisa de 2+ opções (com 1 o WhatsApp não entrega e não avisa). Votos chegam em `messages.upsert` como `pollUpdateMessage` e vão para `handlePollVote` em `src/bot.ts`. O `!painel` dado num grupo vai para o PRIVADO de quem pediu (`sendPanelPrivately`; 1 a cada 30 s por pessoa; se falhar, vai no grupo), e o voto confere adm no grupo do painel (`isGroupAdminIn`). Um painel vivo por conversa e tipo: `livePanels` apaga o anterior |
 | `src/wa-version.ts` | Versão do WhatsApp Web informada ao conectar: pergunta a atual a web.whatsapp.com (`whatsAppVersion`, guarda 6 h); se falhar, usa `FALLBACK_WA_VERSION` (**atualize a cada lançamento**). Versão velha dá erro 405 |
 | `src/updater.ts` | Atualização automática: `checkForUpdate()` (git ou pacote do GitHub), `installTarball`, `saveEnvSetting`. Nunca toca `.env`, `sessao/`, `saida/`, `node_modules/` |
 | `scripts/iniciar-bot.mjs` | O que o `npm start` roda: abre `src/bot.ts` e o reabre quando ele sai com 75 (atualizou) ou 76 (atualizou e precisa de `npm ci`). JS puro, só módulos do Node |
+| `scripts/bot-termux.mjs` | Entrada auxiliar do Termux: carrega `.env`, registra `tsx` e abre o bot sem flags do Node, pois `process.execPath` pode apontar para o `linker64` do Android |
 | `src/cli.ts` | `npm run converter -- video.mp4 [--trecho 0:42-0:47]` — testa a conversão sem WhatsApp, grava em `saida/` |
-| `INICIAR-WINDOWS.bat` + `scripts/iniciar.ps1` | Instalador/inicializador de 1 clique no Windows (winget, npm ci, .env, abre o QR) |
+| `INICIAR-WINDOWS.bat` + `scripts/iniciar.ps1` | Instalador/inicializador de 1 clique no Windows (winget ou download portátil sem administrador, npm ci, .env, abre o QR) |
 | `iniciar-mac-linux.sh` | O mesmo para macOS/Linux |
+| `iniciar-alpine.sh` + `scripts/ffmpeg-alpine.sh` | Inicializador independente para Alpine e derivados: detecta `apk`, instala Node.js/npm, chama o auxiliar que consulta, verifica a assinatura, compila e testa o FFmpeg quando necessário, prepara `.env` e liga o bot |
 | `scripts/bench.ts` | `npm run bench -- video.mp4` — mede tempo de cada etapa |
 | `test/*.test.ts` | Testes (`node --test`), usam FFmpeg de verdade |
 
@@ -180,7 +196,7 @@ Vazio em `ALLOWED_NUMBERS` = **qualquer pessoa** pode usar. O próprio número d
   `ConversionError`/`LinkError`; as outras em `src/bot.ts` (`trySoundSticker`, `handle`, `onMessage`, `refusalNotice`) e `HELP_TEXT` em `src/commands.ts`.
 - **Novo tipo de erro**: lançar `ConversionError(mensagem, 'CODIGO')` (ou `LinkError`) se a mensagem for para o usuário;
   para erros de sistema, ensinar `classifyError` a reconhecê-lo. Pôr o código na tabela do README e um caso em `test/resiliencia.test.ts`.
-- **Mudar limites de figurinha** (10 s, 16 MB, 500 KB): constantes no topo de `src/convert.ts`. A figurinha **com som** tem limites próprios, medidos em teste: `MAX_SOUND_SECONDS` (30; pode subir até 60) e `MAX_SOUND_BYTES` (1 MB; acima de ~1,4 MB não abre). Os limites 512 px / 500 KB / 100 KB da figurinha sem som vêm do WhatsApp — **não aumente**, a figurinha passa a ser recusada.
+- **Mudar limites de figurinha** (10 s, 16 MB, 500 KB): constantes no topo de `src/convert.ts`. A figurinha **com som** tem limites próprios, medidos em teste: `MAX_SOUND_SECONDS` (30; **não aumente**: desde dez/2026 o WhatsApp corta o som em ~30 s, issue #24) e `MAX_SOUND_BYTES` (1 MB; **não aumente**: medido em dez/2026, de 1,07 MB para cima o som toca mas a imagem não aparece). Os limites 512 px / 500 KB / 100 KB da figurinha sem som vêm do WhatsApp — **não aumente**, a figurinha passa a ser recusada.
 - **Testar conversão sem WhatsApp**: `npm run converter -- video.mp4 [--inteiro]`.
 
 ## 7. Problemas comuns → o que dizer ao usuário
@@ -191,13 +207,14 @@ Vazio em `ALLOWED_NUMBERS` = **qualquer pessoa** pode usar. O próprio número d
 | `"ffmpeg" não foi encontrado` | Não instalado ou fora do PATH | Instalar; no Windows fechar e reabrir o terminal; ou usar `FFMPEG_PATH` no `.env` |
 | `node` não reconhecido / erro de versão | Node ausente ou < 22.12 | Instalar Node LTS em nodejs.org |
 | QR não aparece | Terminal não desenha | Abrir http://localhost:3999 |
-| Bot não responde | Número não liberado, ou mensagem antiga (> 5 min) | Conferir `ALLOWED_NUMBERS`; rodar com `DEBUG=true` |
+| Bot não responde | Número não liberado, ou mensagem antiga (> 3 h, `MAX_MESSAGE_AGE_MINUTES`) | Conferir `ALLOWED_NUMBERS`; rodar com `DEBUG=true` |
 | `Outra cópia do bot abriu esta mesma sessão` | Dois bots abertos | Fechar o outro terminal |
 | `O celular desconectou o bot` | Sessão removida no celular | Apagar a pasta `sessao/` e escanear de novo |
 | `O WhatsApp recusou a conexão (403)` | Número possivelmente bloqueado | Não há conserto no código; usar outro número |
 | `O WhatsApp recusou a versão do bot (405)` | Versão do WhatsApp Web velha | O bot pergunta a atual e tenta de novo sozinho; se repetir (`WHATSAPP-VERSAO`), conferir a internet e abrir de novo. No código: subir `FALLBACK_WA_VERSION` em `src/wa-version.ts` |
+| Figurinha com som longa sai travada (5–6 fps) | Para caber em 1 MB, os degraus de `LADDER` tiram quadros: num vídeo com bastante movimento, ~10 fps em 10 s, 7 em 20 s, 5 em 30 s (sobe até dois degraus quando sobra espaço, `ROOM_TO_CLIMB`; os 2 últimos degraus são reserva para não dar `LIMITE-1MB`). Converter para webm ou baixar a resolução antes não muda nada | Usar um trecho menor (`!som 0:00-0:10`); o bot já sugere isso (`choppyNotice` em `src/commands.ts`) |
 | Figurinha chegou sem som | Vídeo sem áudio, áudio mudo, ou WhatsApp recusou o formato | O bot já explica o motivo na conversa; é comportamento esperado |
-| `!som <link>` / `!fig <link>` falha | Sites mudam e quebram os baixadores | Tentar de novo; instalar `yt-dlp` como reserva (`YTDLP_PATH`); atualizar dependências |
+| `!som <link>` / `!fig <link>` falha | Sites mudam e quebram os baixadores. No Instagram a `instagram-url-direct` leva 401 e só o `yt-dlp` em dia baixa | Tentar de novo; instalar ou atualizar o `yt-dlp` (`yt-dlp -U` ou `pip install -U yt-dlp`; os instaladores atualizam a cada abertura; `YTDLP_PATH`); atualizar dependências |
 | `Atualização automática: há arquivos do bot modificados…` | Instalação pelo git com arquivos mudados | `git checkout .` para descartar, ou desligar a atualização e atualizar à mão |
 | `Não consegui instalar as dependências novas` | `npm ci` falhou depois de atualizar | Conferir internet e rodar `npm install` na pasta |
 | Usuário recebeu `erro XYZ · ref abc123` | Qualquer falha num pedido | `!erros abc123` mostra o detalhe técnico; tabela de códigos no README |
@@ -235,4 +252,4 @@ npm test                                   # só testes
 npm run check                              # tipos + testes (o mesmo da CI)
 ```
 
-Requisitos: Node ≥ 22.12, FFmpeg + ffprobe com libwebp, libopus, libx264. CI: `.github/workflows/test.yml` (Ubuntu, `npm run check`).
+Requisitos: Node ≥ 22.12, FFmpeg + ffprobe com libwebp, libopus, libx264. CI: `.github/workflows/test.yml` (Ubuntu com `npm run check`; Termux e Alpine com o inicializador e `npm test`).

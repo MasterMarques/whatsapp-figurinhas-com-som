@@ -1,17 +1,19 @@
 import { execFile } from 'node:child_process';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ConversionError, ffmpeg, withTempDir } from './ffmpeg.js';
+import { CanceledError, ConversionError, ffmpeg, jobSignal, withTempDir } from './ffmpeg.js';
+import { withTimeout } from './queue.js';
 
 /**
- * Pega o vídeo de um link de TikTok, Instagram ou YouTube para virar figurinha (`!som <link>`, `!fig <link>`).
+ * Pega o vídeo de um link de TikTok, Instagram, YouTube ou X para virar figurinha (`!som <link>`, `!fig <link>`).
  *
  * Cada plataforma tem uma lista de "fontes" (bibliotecas JS) tentadas em ordem: esses
  * scrapers quebram de vez em quando, então se uma falhar a próxima assume. Por último,
- * se o `yt-dlp` estiver instalado, ele também entra como reserva.
+ * se o `yt-dlp` estiver instalado, ele também entra como reserva. No Instagram ele é o que funciona
+ * hoje: a instagram-url-direct recebe 401 do Instagram.
  */
 
-export type Platform = 'tiktok' | 'instagram' | 'youtube';
+export type Platform = 'tiktok' | 'instagram' | 'youtube' | 'x';
 export type FoundLink = { url: string; platform: Platform };
 /** `startApplied`: o arquivo já começa no início pedido (foi cortado na origem), então a conversão não deve pular de novo. */
 export type LinkVideo = { buffer: Buffer; platform: Platform; title?: string; trimmed: boolean; startApplied: boolean };
@@ -20,13 +22,14 @@ export type LinkClip = { start: number; seconds: number };
 
 const PATTERNS: [Platform, RegExp][] = [
   ['tiktok', /https?:\/\/(?:[a-z0-9-]+\.)?tiktok\.com\/[^\s]+/i],
-  ['instagram', /https?:\/\/(?:www\.)?(?:instagram\.com|instagr\.am)\/(?:[^\s/]+\/)?(?:reels?|p|tv)\/[^\s]+/i],
+  ['instagram', /https?:\/\/(?:www\.)?(?:instagram\.com|instagr\.am)\/(?:[^\s/]+\/)?(?:reels?|p|tv|share)\/[^\s]+/i],
   ['youtube', /https?:\/\/(?:(?:www|m|music)\.)?(?:youtube\.com\/(?:watch\?[^\s]*v=|shorts\/|live\/|embed\/)|youtu\.be\/)[^\s]+/i],
+  ['x', /https?:\/\/(?:(?:www|mobile|m)\.)?(?:x|twitter)\.com\/(?:\w+|i(?:\/web)?)\/status(?:es)?\/\d+[^\s]*/i],
 ];
 
-export const PLATFORM_NAME: Record<Platform, string> = { tiktok: 'TikTok', instagram: 'Instagram', youtube: 'YouTube' };
+export const PLATFORM_NAME: Record<Platform, string> = { tiktok: 'TikTok', instagram: 'Instagram', youtube: 'YouTube', x: 'X' };
 
-/** Primeiro link de TikTok, Instagram ou YouTube no texto. */
+/** Primeiro link de TikTok, Instagram, YouTube ou X no texto. */
 export function findLink(text: string): FoundLink | undefined {
   let best: (FoundLink & { index: number }) | undefined;
   for (const [platform, re] of PATTERNS) {
@@ -40,6 +43,30 @@ export function youtubeId(url: string): string | undefined {
   return /(?:v=|youtu\.be\/|shorts\/|live\/|embed\/)([\w-]{11})/.exec(url)?.[1];
 }
 
+/** Número do post num link do X (x.com/.../status/123). */
+export function xStatusId(url: string): string | undefined {
+  return /\/status(?:es)?\/(\d+)/.exec(url)?.[1];
+}
+
+/** A mesma "senha" que o widget de incorporar posts do X calcula a partir do número do post. */
+export function xSyndicationToken(id: string): string {
+  return ((Number(id) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, '');
+}
+
+type XMedia = { type?: string; video_info?: { variants?: { bitrate?: number; content_type?: string; url?: string }[] } };
+
+/**
+ * Arquivos MP4 do primeiro vídeo (ou GIF) do post. Primeiro as qualidades até 2,5 Mbps, da melhor para a pior:
+ * a figurinha tem 512 px e o 1080p (~10 Mbps) passaria do limite de tamanho num vídeo de 30 s.
+ */
+export function pickXVideo(media: XMedia[]): string[] {
+  const video = media.find(m => m.type === 'video' || m.type === 'animated_gif');
+  const mp4 = (video?.video_info?.variants ?? []).filter(v => v.content_type === 'video/mp4' && v.url);
+  const light = mp4.filter(v => (v.bitrate ?? 0) <= 2_500_000).sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0));
+  const heavy = mp4.filter(v => (v.bitrate ?? 0) > 2_500_000).sort((a, b) => (a.bitrate ?? 0) - (b.bitrate ?? 0));
+  return nonEmpty([...light, ...heavy].map(v => v.url));
+}
+
 /** Tempo de início que vem no link do YouTube ("Compartilhar › Começar em"): ?t=42, t=42s, t=1m2s, start=42. */
 export function youtubeStart(url: string): number | undefined {
   const value = /[?&#](?:t|start)=([\dhms]+)/i.exec(url)?.[1]?.toLowerCase();
@@ -51,13 +78,14 @@ export function youtubeStart(url: string): number | undefined {
   return seconds || undefined;
 }
 
-/** O link foi encontrado, mas nenhuma fonte conseguiu o vídeo. Mensagem pronta para o usuário. */
 /** Problema com o link, com mensagem pronta para o usuário e um código curto para o registro de erros. */
 export class LinkError extends Error {
   constructor(message: string, readonly code = 'LINK') { super(message); }
 }
 
 class TooBigError extends Error {}
+
+const nonEmpty = (urls: (string | undefined | null)[]) => urls.filter((u): u is string => typeof u === 'string' && /^https?:\/\//.test(u));
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
 type Candidate = {
@@ -67,15 +95,6 @@ type Candidate = {
 };
 type Source = { name: string; resolve: (link: string) => Promise<Candidate[]> };
 
-function withTimeout<T>(work: Promise<T>, ms: number, label: string): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`${label}: tempo esgotado`)), ms);
-  });
-  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
-}
-
-const nonEmpty = (urls: (string | undefined | null)[]) => urls.filter((u): u is string => typeof u === 'string' && /^https?:\/\//.test(u));
 
 // ---------------------------------------------------------------- fontes por plataforma
 
@@ -138,6 +157,25 @@ const SOURCES: Record<Platform, Source[]> = {
       },
     },
   ],
+  x: [
+    {
+      // O endereço que o X usa para mostrar posts incorporados em outros sites: público, sem login e sem biblioteca.
+      // Post de conta privada, sensível ou apagado não vem; aí o yt-dlp tenta.
+      name: 'X (incorporar)',
+      async resolve(link) {
+        const id = xStatusId(link);
+        if (!id) throw new LinkError('Não reconheci esse link do X.', 'LINK-INVALIDO');
+        const res = await fetch(`https://cdn.syndication.twimg.com/tweet-result?id=${id}&token=${xSyndicationToken(id)}&lang=pt`,
+          { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20_000) });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const post = await res.json() as { text?: string; mediaDetails?: XMedia[]; quoted_tweet?: { mediaDetails?: XMedia[] } };
+        const media = post.mediaDetails?.length ? post.mediaDetails : post.quoted_tweet?.mediaDetails ?? [];
+        const urls = pickXVideo(media);
+        if (!urls.length && media.length) throw new LinkError('Esse post do X só tem fotos, não um vídeo.', 'LINK-FOTOS');
+        return urls.map(url => ({ url, title: post.text }));
+      },
+    },
+  ],
 };
 
 // ---------------------------------------------------------------- download
@@ -147,9 +185,15 @@ export function isTruncated(bytes: number, expectedBytes: number | undefined): b
   return !!expectedBytes && bytes > 0 && bytes < expectedBytes * 0.5;
 }
 
+/** Junta o tempo do download ao cancelamento do pedido (que passou do tempo total). */
+function jobAware(signal: AbortSignal): AbortSignal {
+  const job = jobSignal.getStore();
+  return job ? AbortSignal.any([signal, job]) : signal;
+}
+
 /** Baixa um arquivo, desistindo se passar de `maxBytes`. */
 async function fetchLimited(c: Candidate, maxBytes: number): Promise<Buffer> {
-  const res = await fetch(c.url, { headers: { 'User-Agent': UA, ...c.headers }, redirect: 'follow', signal: AbortSignal.timeout(90_000) });
+  const res = await fetch(c.url, { headers: { 'User-Agent': UA, ...c.headers }, redirect: 'follow', signal: jobAware(AbortSignal.timeout(90_000)) });
   if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
   const type = res.headers.get('content-type') ?? '';
   if (/text\/html|application\/json/.test(type)) throw new Error(`resposta não é vídeo (${type})`);
@@ -189,8 +233,15 @@ async function fetchClip(c: Candidate, clip: LinkClip, maxBytes: number): Promis
   });
 }
 
-function hasYtDlp(): Promise<boolean> {
-  return new Promise(resolve => execFile(process.env.YTDLP_PATH || 'yt-dlp', ['--version'], { timeout: 10_000 }, error => resolve(!error)));
+let ytDlpFound: { ok: boolean; at: number } | undefined;
+
+/** O yt-dlp está instalado? Guarda a resposta (abrir o yt-dlp leva segundos no Windows); "não" vale só 10 min. */
+async function hasYtDlp(): Promise<boolean> {
+  if (ytDlpFound && (ytDlpFound.ok || Date.now() - ytDlpFound.at < 10 * 60_000)) return ytDlpFound.ok;
+  const ok = await new Promise<boolean>(resolve =>
+    execFile(process.env.YTDLP_PATH || 'yt-dlp', ['--version'], { timeout: 10_000, windowsHide: true }, error => resolve(!error)));
+  ytDlpFound = { ok, at: Date.now() };
+  return ok;
 }
 
 /** Reserva final: yt-dlp (se instalado). */
@@ -203,8 +254,12 @@ async function viaYtDlp(link: string, maxBytes: number, clip?: LinkClip): Promis
       ...(clip ? ['--download-sections', `*${clip.start}-${clip.start + clip.seconds}`, ...(clip.start > 0 ? ['--force-keyframes-at-cuts'] : [])] : []),
       '-o', join(dir, 'video.%(ext)s'), link];
     await new Promise<void>((resolve, reject) => execFile(process.env.YTDLP_PATH || 'yt-dlp', args,
-      { timeout: 180_000, killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024 },
-      (error, _out, stderr) => error ? reject(new Error(String(stderr || error.message).trim().slice(-300))) : resolve()));
+      { timeout: 180_000, killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024, windowsHide: true, signal: jobSignal.getStore() },
+      (error, _out, stderr) => {
+        if (!error) resolve();
+        else if (error.name === 'AbortError') reject(new CanceledError('yt-dlp encerrado: o pedido passou do tempo.'));
+        else reject(new Error(String(stderr || error.message).trim().slice(-300)));
+      }));
     const file = (await readdir(dir)).find(f => f.startsWith('video.') && !f.endsWith('.part'));
     if (!file) throw new TooBigError();
     return readFile(join(dir, file));
@@ -229,7 +284,7 @@ export async function downloadFromLink(link: FoundLink, options: LinkDownloadOpt
   for (const source of SOURCES[link.platform]) {
     let candidates: Candidate[];
     try {
-      candidates = await withTimeout(source.resolve(link.url), 45_000, source.name);
+      candidates = await withTimeout(() => source.resolve(link.url), 45_000, `${source.name}: tempo esgotado`);
       if (!candidates.length) throw new Error('nenhum vídeo no resultado');
     } catch (error) {
       if (error instanceof LinkError) { userError ??= error; continue; }
@@ -268,7 +323,18 @@ export async function downloadFromLink(link: FoundLink, options: LinkDownloadOpt
 
   if (blocked && !ytDlp) throw new LinkError('O YouTube bloqueou o download desse vídeo. Tente outro vídeo; quem cuida do bot resolve instalando o yt-dlp.', 'LINK-BLOQUEADO');
   if (tooBig) throw new ConversionError(`O vídeo passa de ${Math.round(maxBytes / 1024 / 1024)} MB.`, 'TAMANHO');
-  throw new LinkError(`Não consegui baixar esse vídeo do ${PLATFORM_NAME[link.platform]}. ` +
-    (link.platform === 'instagram' ? 'Confira se o post é público (conta privada não dá).' : 'Confira se o link está certo e o vídeo é público.'), 'LINK-BAIXAR');
+  throw new LinkError(linkFailMessage(link.platform, ytDlp), 'LINK-BAIXAR');
+}
+
+/**
+ * Mensagem quando nenhuma fonte conseguiu o vídeo. O Instagram recusa a consulta anônima da
+ * instagram-url-direct (401) até em post público; quem ainda baixa é o yt-dlp, se estiver em dia.
+ */
+export function linkFailMessage(platform: Platform, ytDlp: boolean): string {
+  const start = `Não consegui baixar esse vídeo do ${PLATFORM_NAME[platform]}. `;
+  if (platform !== 'instagram') return start + 'Confira se o link está certo e o vídeo é público.';
+  return start + (ytDlp
+    ? 'Se o post é público, quem cuida do bot resolve atualizando o yt-dlp.'
+    : 'O Instagram bloqueia o baixador simples; quem cuida do bot resolve instalando o yt-dlp.');
 }
 

@@ -1,6 +1,6 @@
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ConversionError, ffmpeg, mapLimit, PARALLEL, probe, ToolError, withTempDir } from './ffmpeg.js';
+import { ConversionError, ffmpeg, probe, ToolError, ToolMissingError, withTempDir } from './ffmpeg.js';
 import { addStickerMetadata, inspectWebp, type StickerMetadata } from './webp.js';
 
 /** Limites das figurinhas do WhatsApp (repositório oficial WhatsApp/stickers). */
@@ -12,14 +12,19 @@ export const MAX_SECONDS = 10;
 export const DEFAULT_SECONDS = 10;
 /**
  * Figurinha COM SOM: o WhatsApp aceita bem mais que os limites oficiais da figurinha comum.
- * Medido em novembro de 2026 (Android): tocaram até o fim figurinhas de 60 s e de 1,36 MB.
+ * Em novembro de 2026 (Android) tocaram até o fim figurinhas de 60 s, mas em dezembro de 2026 o WhatsApp
+ * passou a parar o som em ~30 s, mesmo com `seconds` maior na mensagem (issue #24).
+ * Segundo o teste de outro usuário (issue #24), som de até ~10 s repete em loop; acima disso toca uma vez só.
  *
- * MAX_SOUND_SECONDS pode ser aumentado para até 60. Ficou em 30 porque, quanto mais longa, mais a conversão
- * demora (segura a fila do grupo) e mais a imagem perde qualidade para caber no tamanho. Para mudar, troque
- * só o número abaixo: o limite do áudio e os textos de ajuda acompanham.
+ * Não aumente MAX_SOUND_SECONDS: o som seria cortado no meio. Para mudar, troque só o número abaixo:
+ * o limite do áudio e os textos de ajuda acompanham.
  */
 export const MAX_SOUND_SECONDS = 30;
-/** Com folga abaixo do 1,36 MB que tocou no teste (há relato de que a partir de 1,4 MB a figurinha não abre). */
+/**
+ * Tamanho máximo da IMAGEM da figurinha com som. Medido em dezembro de 2026 (Android, mesmo vídeo de 26 s):
+ * até 1,01 MB abriu; de 1,07 MB para cima o som tocou, mas a imagem não apareceu (o limite deve ser 1 MiB).
+ * Não aumente: a figurinha chega "quebrada" e ninguém avisa.
+ */
 export const MAX_SOUND_BYTES = 1_000_000;
 export const MAX_INPUT_BYTES = 16 * 1024 * 1024;
 /** Áudio Opus a 64 kbit/s: ~9,5 KB por segundo, com folga. */
@@ -45,6 +50,10 @@ export type StickerOptions = {
   meta?: StickerMetadata;
   /** Também extrai o áudio (em paralelo com a imagem). */
   withAudio?: boolean;
+  /** Permite animação de até 30 s quando o áudio será fornecido separadamente. */
+  soundLength?: boolean;
+  /** Repete o vídeo de origem se precisar cobrir toda a duração do áudio separado. */
+  loopVideo?: boolean;
   /** Começa neste segundo do vídeo (padrão 0). */
   startSeconds?: number;
   /** Duração desejada. Padrão 10 s; no máximo 30 s com som (MAX_SOUND_SECONDS) ou 10 s sem som. */
@@ -64,13 +73,16 @@ export type StickerResult = {
   sticker: Buffer;
   animated: boolean;
   durationMs: number;
-  /** O vídeo era mais longo que 10 s e só o começo foi usado. */
+  /** O vídeo era mais longo que o limite (10 s, ou 30 s com som) e só o começo foi usado. */
   trimmed: boolean;
   /** Trecho usado, em segundos do vídeo de origem. */
   startSeconds?: number;
   clipSeconds?: number;
   /** O arquivo de origem tem uma faixa de áudio. */
   hasAudio: boolean;
+  /** Quadros por segundo da animação e os que o vídeo oferecia (até 15): menos que isso = o bot tirou quadros para caber. */
+  fps?: number;
+  sourceFps?: number;
   /**
    * Passou dos limites da figurinha comum (500 KB, 10 s): só serve para mandar com som.
    * Se o som não puder ir junto, é preciso converter de novo sem `withAudio`.
@@ -90,8 +102,13 @@ export type StickerResult = {
  * continua do mesmo tamanho na tela.
  */
 const LADDER: readonly (readonly [number, number, number])[] = [
-  [15, 60, 512], [12, 50, 512], [10, 45, 448], [10, 35, 384], [8, 30, 320], [6, 25, 256], [5, 20, 192],
+  [15, 60, 512], [12, 50, 512], [10, 45, 448], [10, 35, 384], [8, 30, 320], [7, 25, 256], [6, 20, 192],
+  // Reservas: a estimativa só escolhe entre os 7 de cima. Estes entram quando nem o 7º coube
+  // (vídeo longo com muito movimento): figurinha menos fluida é melhor que erro.
+  [5, 20, 192], [4, 15, 160],
 ];
+/** A figurinha saiu com menos que isso do limite: a estimativa errou para baixo, vale tentar o degrau de cima. */
+const ROOM_TO_CLIMB = 0.75;
 
 function withMetadata(webp: Buffer, meta?: StickerMetadata): Buffer {
   return meta?.packName || meta?.publisher ? addStickerMetadata(webp, meta) : webp;
@@ -178,6 +195,49 @@ async function extractAudio(source: string, start: number, seconds: number, outp
   return { audio, silent: raw !== undefined && maxVolume <= SILENCE_DB };
 }
 
+/**
+ * Áudio que veio pronto de fora (entrada local) → o mesmo Ogg/Opus mono 48 kHz das figurinhas do bot,
+ * cortado em MAX_SOUND_SECONDS. Aceita qualquer formato que o FFmpeg leia (ogg, mp3, m4a...).
+ */
+export async function normalizeStickerAudio(
+  input: Buffer, options: { startSeconds?: number; maxSeconds?: number } = {},
+): Promise<{ audio: Buffer; durationMs: number; silent: boolean }> {
+  return withTempDir(async dir => {
+    const source = join(dir, 'entrada'), output = join(dir, 'som.ogg');
+    await writeFile(source, input);
+    const info = await probe(source);
+    if (!info.hasAudio) throw new ConversionError('O arquivo de som não tem áudio.', 'AUDIO');
+    const start = Math.max(0, options.startSeconds ?? 0);
+    if (info.durationSec !== undefined && start >= info.durationSec - 0.2)
+      throw new ConversionError('O trecho escolhido está fora da duração do áudio.', 'TRECHO');
+    const remaining = info.durationSec === undefined ? MAX_SOUND_SECONDS : info.durationSec - start;
+    const seconds = Math.min(MAX_SOUND_SECONDS, options.maxSeconds ?? MAX_SOUND_SECONDS, remaining);
+    if (seconds < 0.2) throw new ConversionError('O trecho é curto demais (mínimo 0,2 s).', 'TRECHO');
+    const result = await extractAudio(source, start, seconds, output);
+    return { audio: result.audio, durationMs: Math.round(seconds * 1000), silent: result.silent };
+  });
+}
+
+/**
+ * Figurinha PARADA que tem som (alguns sites fazem assim) → animada com a duração do som, porque a figurinha com
+ * som do WhatsApp é sempre animada. A imagem não muda: os quadros só alternam a transparência de um canto de 2×2
+ * pixels (96% e 100%), senão o codificador junta quadros iguais num só e a figurinha deixa de ser animada.
+ * (Mudar a cor não basta: a compressão com perda apaga a diferença; a transparência é guardada sem perda.)
+ */
+export async function stillToAnimated(webp: Buffer, durationMs: number): Promise<Buffer> {
+  const seconds = Math.min(MAX_SOUND_SECONDS, Math.max(1, durationMs / 1000));
+  return withTempDir(async dir => {
+    const source = join(dir, 'parada.webp'), output = join(dir, 'animada.webp');
+    await writeFile(source, webp);
+    await ffmpeg(['-loglevel', 'error', '-loop', '1', '-framerate', '2', '-t', seconds.toFixed(2), '-i', source,
+      '-vf', `scale=${STICKER_SIZE}:${STICKER_SIZE}:force_original_aspect_ratio=decrease,` +
+        `pad=${STICKER_SIZE}:${STICKER_SIZE}:-1:-1:color=0x00000000,format=rgba,` +
+        `geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(eq(mod(N,2),1)*lt(X,2)*lt(Y,2),alpha(X,Y)*0.96,alpha(X,Y))'`,
+      '-c:v', 'libwebp_anim', '-lossless', '0', '-quality', '80', '-compression_level', '4', '-loop', '0', '-f', 'webp', output], 60_000);
+    return readFile(output);
+  });
+}
+
 /** Foto → figurinha estática (WebP 512×512, até 100 KB). */
 export async function createStaticSticker(input: Buffer, fit: FitMode = 'cortar', meta?: StickerMetadata): Promise<StickerResult> {
   checkInput(input);
@@ -220,7 +280,17 @@ export async function createAnimatedSticker(input: Buffer, options: StickerOptio
     const t = performance.now();
     try { return await work(); } finally { options.onStep?.(step, performance.now() - t); }
   };
-  return withTempDir(async dir => {
+  // Se a imagem falhar, espera o áudio terminar antes de apagar a pasta (o FFmpeg dele ainda está com arquivos abertos)
+  // e não sobe um áudio que não vai ser usado.
+  let pendingAudio: Promise<unknown> | undefined;
+  let imageFailed = false;
+  return withTempDir(dir => makeSticker(dir).catch(async (error: unknown) => {
+    imageFailed = true;
+    await pendingAudio;
+    throw error;
+  }));
+
+  async function makeSticker(dir: string): Promise<StickerResult> {
     const source = join(dir, 'entrada'), base = join(dir, 'base.mkv');
     await writeFile(source, input);
     const info = await timed('analisar', () => probe(source));
@@ -230,30 +300,35 @@ export async function createAnimatedSticker(input: Buffer, options: StickerOptio
     const total = info.durationSec;
     if (total !== undefined && start > 0 && start > total - 0.2)
       throw new ConversionError(`O vídeo tem só ${formatSeconds(total)}. Escolha um início antes disso.`, 'TRECHO');
-    // Os limites maiores só valem quando o som vai junto; vídeo sem faixa de áudio sai como figurinha comum.
+    // Os limites maiores valem quando o som vai junto ou será fornecido separadamente.
     const sound = !!options.withAudio && info.hasAudio;
-    const limit = (sound ? MAX_SOUND_BYTES : MAX_ANIMATED_BYTES) - METADATA_RESERVE;
-    const wanted = Math.min(sound ? MAX_SOUND_SECONDS : MAX_SECONDS, options.maxSeconds ?? DEFAULT_SECONDS);
-    const seconds = Math.min(wanted, (total ?? start + wanted) - start);
+    const soundLength = sound || !!options.soundLength;
+    const limit = (soundLength ? MAX_SOUND_BYTES : MAX_ANIMATED_BYTES) - METADATA_RESERVE;
+    const wanted = Math.min(soundLength ? MAX_SOUND_SECONDS : MAX_SECONDS, options.maxSeconds ?? DEFAULT_SECONDS);
+    const seconds = options.loopVideo
+      ? wanted
+      : Math.min(wanted, (total ?? start + wanted) - start);
     if (seconds < 0.2) throw new ConversionError('O trecho é curto demais (mínimo 0,2 s).', 'TRECHO');
 
     // Áudio em paralelo com todo o trabalho de imagem. Falha no áudio não derruba a figurinha.
     const audioTask = options.withAudio && info.hasAudio
       ? timed('áudio', () => extractAudio(source, start, seconds, join(dir, 'audio.ogg'))).then(
         result => {
-          if (!result.silent) options.onAudio?.(result.audio);
+          if (!result.silent && !imageFailed) options.onAudio?.(result.audio);
           return { ...result, error: undefined };
         },
         (error: Error) => ({ audio: undefined, silent: false, error }))
       : undefined;
+    pendingAudio = audioTask;
 
     // 1. Intermediário: enquadrado em 512, no máximo 15 quadros/s, só o trecho escolhido.
     const baseFps = Math.min(15, Math.round(info.fps ?? 15)) || 15;
-    await timed('decodificar', () => ffmpeg(['-loglevel', 'error', ...seekArgs(start), '-t', seconds.toFixed(3), '-i', source,
+    await timed('decodificar', () => ffmpeg(['-loglevel', 'error', ...seekArgs(start),
+      ...(options.loopVideo ? ['-stream_loop', '-1'] : []), '-t', seconds.toFixed(3), '-i', source,
       '-map', '0:v:0', '-an', '-sn', '-dn', '-vf', framingFilter(fit, baseFps),
       '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '10', '-pix_fmt', 'yuv444p', base], 120_000)
       .catch((error: unknown) => {
-        throw error instanceof ToolError && !/não foi encontrado/.test(error.message)
+        throw error instanceof ToolError && !(error instanceof ToolMissingError)
           ? new ConversionError('Não consegui ler o vídeo. Ele pode estar corrompido ou num formato não suportado.', 'ARQUIVO-ILEGIVEL') : error;
       }));
     const baseInfo = await probe(base);
@@ -283,14 +358,28 @@ export async function createAnimatedSticker(input: Buffer, options: StickerOptio
       });
     }
 
-    // 3. Codificação final no degrau escolhido; se a estimativa errou, desce um degrau.
-    let sticker: Buffer | undefined;
-    for (let i = first; i < LADDER.length && !sticker; i++) {
+    // 3. Codificação final no degrau escolhido. Se a estimativa errou para cima (não coube), desce um degrau.
+    //    Se errou para baixo (sobrou muito espaço), sobe até dois degraus: a figurinha fica mais fluida e nítida.
+    const encodeStep = async (i: number) => {
       const output = join(dir, `final-${i}.webp`), step = LADDER[i]!;
       const size = await timed(`codificar (degrau ${i + 1})`, () => encodeWebp(base, output, stepFilter(fit, step, w, h, '', options.still), step[1]));
-      if (size <= limit) sticker = withMetadata(await readFile(output), options.meta);
+      return { i, output, size };
+    };
+    let chosen: { i: number; output: string; size: number } | undefined;
+    for (let i = first; i < LADDER.length && !chosen; i++) {
+      const tried = await encodeStep(i);
+      if (tried.size <= limit) chosen = tried;
     }
-    if (!sticker) throw sound
+    if (chosen?.i === first) {
+      for (let climbs = 0; climbs < 2 && chosen.i > 0 && chosen.size < limit * ROOM_TO_CLIMB; climbs++) {
+        const better = await encodeStep(chosen.i - 1);
+        if (better.size > limit) break;
+        chosen = better;
+      }
+    }
+    const sticker = chosen && withMetadata(await readFile(chosen.output), options.meta);
+    const fps = chosen ? Math.min(LADDER[chosen.i]![0], baseFps) : baseFps;
+    if (!sticker) throw soundLength
       ? new ConversionError('Não consegui deixar a animação abaixo de 1 MB. Tente um trecho mais curto.', 'LIMITE-1MB')
       : new ConversionError('Não consegui deixar a animação abaixo de 500 KB. Tente um trecho mais curto.', 'LIMITE-500KB');
 
@@ -302,9 +391,9 @@ export async function createAnimatedSticker(input: Buffer, options: StickerOptio
     return {
       sticker, animated: true, durationMs: webp.durationMs,
       trimmed: (total ?? 0) > start + seconds + 0.05, hasAudio: info.hasAudio,
-      startSeconds: start, clipSeconds: seconds,
+      startSeconds: start, clipSeconds: seconds, fps, sourceFps: baseFps,
       soundOnly: sticker.length > MAX_ANIMATED_BYTES || seconds > MAX_SECONDS + 0.05,
       audio: audio?.audio, audioSilent: audio?.silent, audioError: audio?.error,
     };
-  });
+  }
 }
